@@ -109,6 +109,6 @@ class Filters extends BaseFilters
      */
     public array $filters = [
         // Akun dengan password sementara wajib mengganti password di /account dulu.
-        'force-reset' => ['before' => ['dashboard', 'dosen', 'dosen/lapor', 'tickets/*', 'reports*', 'admin/*']],
+        'force-reset' => ['before' => ['dashboard', 'dosen', 'dosen/lapor', 'tickets/*', 'reports*', 'admin/*', 'laptop', 'laptop/*']],
     ];
 }

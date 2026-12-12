@@ -279,6 +279,53 @@ CREATE TABLE IF NOT EXISTS `blocklist` (
   UNIQUE KEY `type_value` (`type`,`value`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Permintaan laptop Dosen/Tendik + surat rekomendasi (migrasi 2026-12-12-100000).
+CREATE TABLE IF NOT EXISTS `laptop_requests` (
+  `id`                   int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `request_number`       varchar(24)  NOT NULL,
+  `user_id`              int(11) unsigned DEFAULT NULL,
+  `requester_name`       varchar(120) NOT NULL,
+  `requester_email`      varchar(190) NOT NULL,
+  `requester_identifier` varchar(40)  DEFAULT NULL,
+  `department`           varchar(120) NOT NULL,
+  `staff_type`           varchar(10)  NOT NULL,
+  `usage_type`           varchar(30)  NOT NULL,
+  `reason`               text         NOT NULL,
+  `current_device`       varchar(255) DEFAULT NULL,
+  `needed_by`            date         DEFAULT NULL,
+  `status`               varchar(20)  NOT NULL DEFAULT 'submitted',
+  `spec_tier`            varchar(20)  DEFAULT NULL,
+  `spec_cpu`             varchar(160) DEFAULT NULL,
+  `spec_ram`             varchar(80)  DEFAULT NULL,
+  `spec_storage`         varchar(80)  DEFAULT NULL,
+  `spec_display`         varchar(120) DEFAULT NULL,
+  `spec_gpu`             varchar(120) DEFAULT NULL,
+  `spec_os`              varchar(120) DEFAULT NULL,
+  `spec_other`           text         DEFAULT NULL,
+  `spec_budget`          bigint(20) unsigned DEFAULT NULL,
+  `admin_note`           text         DEFAULT NULL,
+  `reviewed_by`          int(11) unsigned DEFAULT NULL,
+  `reviewed_by_name`     varchar(120) DEFAULT NULL,
+  `verified_at`          datetime     DEFAULT NULL,
+  `decided_at`           datetime     DEFAULT NULL,
+  `letter_number`        varchar(60)  DEFAULT NULL,
+  `letter_year`          int(4)       DEFAULT NULL,
+  `letter_seq`           int(10) unsigned DEFAULT NULL,
+  `verify_code`          varchar(32)  DEFAULT NULL,
+  `signer_name`          varchar(120) DEFAULT NULL,
+  `signer_nip`           varchar(40)  DEFAULT NULL,
+  `signer_title`         varchar(160) DEFAULT NULL,
+  `signer_signature`     varchar(120) DEFAULT NULL,
+  `created_at`           datetime     DEFAULT NULL,
+  `updated_at`           datetime     DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `request_number` (`request_number`),
+  UNIQUE KEY `verify_code` (`verify_code`),
+  UNIQUE KEY `letter_year_letter_seq` (`letter_year`,`letter_seq`),
+  KEY `user_id` (`user_id`),
+  KEY `status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ---------------------------------------------------------------------
 --  3. Riwayat migrasi (agar `php spark migrate` tidak menjalankan ulang)
 -- ---------------------------------------------------------------------
@@ -301,7 +348,8 @@ INSERT IGNORE INTO `migrations` (`id`, `version`, `class`, `group`, `namespace`,
 (5, '2026-11-14-100000', 'App\\Database\\Migrations\\CreateHelpdeskTables', 'default', 'App', 1794664250, 1),
 (6, '2026-11-14-120000', 'App\\Database\\Migrations\\AddSpamAndBlocklist', 'default', 'App', 1794664250, 1),
 (7, '2026-11-14-140000', 'App\\Database\\Migrations\\AddReporterType', 'default', 'App', 1794664250, 1),
-(8, '2026-11-14-150000', 'App\\Database\\Migrations\\AddCommonCategories', 'default', 'App', 1794664250, 1);
+(8, '2026-11-14-150000', 'App\\Database\\Migrations\\AddCommonCategories', 'default', 'App', 1794664250, 1),
+(10, '2026-12-12-100000', 'App\\Database\\Migrations\\AddRbacAndLaptopRequests', 'default', 'App', 1794664250, 1);
 
 -- ---------------------------------------------------------------------
 --  4. Data awal (tanpa tiket, tanpa akun contoh)
@@ -329,7 +377,7 @@ INSERT IGNORE INTO `kb_articles` (`id`, `title`, `category`, `excerpt`, `body`, 
 (2, 'Lupa password akun kampus', 'Akun & Email', 'Cara memulihkan akses akun kampus.', 'Buat tiket kategori Akun & Email dengan menyertakan NIM/NIP. Tim IT akan memverifikasi identitas Anda sebelum mengatur ulang password.', 1, 0, '2026-11-14 13:50:50', '2026-11-14 13:50:50'),
 (3, 'Printer tidak mau mencetak', 'Perangkat Keras', 'Pemeriksaan dasar sebelum membuat tiket.', '1. Pastikan printer menyala dan kabel/jaringan terhubung.\n2. Hapus antrean cetak.\n3. Restart printer dan komputer.\n4. Jika masih gagal, buat tiket.', 1, 0, '2026-11-14 13:50:50', '2026-11-14 13:50:50');
 
--- Akun administrator awal. Password sementara dibagikan terpisah; WAJIB diganti saat login pertama
+-- Akun Superadmin awal. Password sementara dibagikan terpisah; WAJIB diganti saat login pertama
 -- (force_reset = 1). Hanya hash bcrypt yang tersimpan di sini.
 INSERT IGNORE INTO `users` (`id`, `username`, `active`, `created_at`, `updated_at`, `full_name`) VALUES
 (1, 'admin', 1, '2026-11-14 13:50:50', '2026-11-14 13:50:50', 'Administrator');
@@ -338,6 +386,6 @@ INSERT IGNORE INTO `auth_identities` (`id`, `user_id`, `type`, `name`, `secret`,
 (1, 1, 'email_password', NULL, 'admin@upitra.ac.id', '$2y$12$v2.oqSJf1hwloR4Rqzp0nuaNxkNPmSoAQJsG0TeWrqBfhO8bgd4H6', 1, '2026-11-14 13:50:50', '2026-11-14 13:50:50');
 
 INSERT IGNORE INTO `auth_groups_users` (`id`, `user_id`, `group`, `created_at`) VALUES
-(1, 1, 'admin', '2026-11-14 13:50:50');
+(1, 1, 'superadmin', '2026-11-14 13:50:50');
 
 SET FOREIGN_KEY_CHECKS = 1;

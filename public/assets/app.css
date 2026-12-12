@@ -416,3 +416,15 @@ dl.kv dt { color: var(--ink-soft); font-weight: 500; } dl.kv dd { margin: 0; wor
 @media (max-width: 900px) { @keyframes floatY { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } } }
 @media (prefers-reduced-motion: reduce) { .hero, .hero::before, .hero-ticket, .mini-steps li.now .dot { animation: none !important; } .grid > *, .auth, .split > .card { animation: none !important; opacity: 1; } }
 a.card, a.card:hover { text-decoration: none; }
+
+/* ============ Permintaan laptop ============ */
+.s-submitted { background: var(--b50); color: var(--b700); border-color: var(--b300); }
+.s-verified { background: var(--b100); color: var(--b800); border-color: var(--b400); border-style: dashed; }
+.s-approved { background: var(--b700); color: var(--white); border-color: var(--b700); }
+.s-rejected { background: var(--white); color: var(--b900); border-color: var(--b900); }
+.s-cancelled { background: var(--white); color: var(--b700); text-decoration: line-through; border-color: var(--b300); }
+.kv { display: grid; grid-template-columns: minmax(140px, 34%) 1fr; gap: 6px 14px; margin: 0; }
+.kv dt { color: var(--ink-soft); font-weight: 600; }
+.kv dd { margin: 0; white-space: pre-line; }
+.verify-ok { border-left: 6px solid var(--b600); }
+.verify-bad { border-left: 6px solid var(--b900); }

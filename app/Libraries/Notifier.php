@@ -129,6 +129,56 @@ class Notifier
         }
     }
 
+    /** Permintaan laptop baru: kabari Admin/Superadmin yang berhak memverifikasi. */
+    public function laptopSubmitted(array $r): void
+    {
+        $url = site_url('admin/laptop/' . $r['id']);
+        foreach ($this->groupEmails(['superadmin', 'admin']) as $to) {
+            $this->send(
+                $to,
+                "[Permintaan Laptop] {$r['request_number']} - {$r['requester_name']}",
+                "Permintaan laptop baru dari {$r['requester_name']} ({$r['department']}).\n"
+                . "Verifikasi spesifikasi dan putuskan di: {$url}\n\nIT Helpdesk UPITRA",
+            );
+        }
+    }
+
+    /** Keputusan Admin ke pemohon. */
+    public function laptopDecided(array $r): void
+    {
+        $ok   = $r['status'] === 'approved';
+        $body = "Halo {$r['requester_name']},\n\nPermintaan laptop {$r['request_number']} " . ($ok ? 'DISETUJUI' : 'DITOLAK') . ".\n";
+        if ($ok) {
+            $body .= "Surat rekomendasi nomor {$r['letter_number']} dapat diunduh di " . site_url('laptop/' . $r['id']) . " lalu diserahkan ke bagian pengadaan.\n";
+        }
+        if (trim((string) $r['admin_note']) !== '') {
+            $body .= "Catatan Biro TI: {$r['admin_note']}\n";
+        }
+        $this->send($r['requester_email'], "[{$r['request_number']}] Permintaan laptop " . ($ok ? 'disetujui' : 'ditolak'), $body . "\nIT Helpdesk UPITRA");
+    }
+
+    /** @return list<string> */
+    private function groupEmails(array $groups): array
+    {
+        try {
+            $rows = db_connect()->table('auth_groups_users g')
+                ->select('ai.secret')
+                ->join('users u', 'u.id = g.user_id')
+                ->join('auth_identities ai', "ai.user_id = u.id AND ai.type = 'email_password'")
+                ->whereIn('g.group', $groups)
+                ->where('u.active', 1)
+                ->where('u.deleted_at', null)
+                ->distinct()
+                ->get()->getResultArray();
+
+            return array_values(array_filter(array_column($rows, 'secret')));
+        } catch (\Throwable $e) {
+            log_message('warning', 'Gagal mengambil email grup: ' . $e->getMessage());
+
+            return [];
+        }
+    }
+
     /** @return list<string> */
     private function assignedOrAllStaffEmails(?int $assignedTo): array
     {
@@ -157,7 +207,7 @@ class Notifier
                 ->select('ai.secret')
                 ->join('users u', 'u.id = g.user_id')
                 ->join('auth_identities ai', "ai.user_id = u.id AND ai.type = 'email_password'")
-                ->whereIn('g.group', ['admin', 'technician'])
+                ->whereIn('g.group', ['superadmin', 'admin', 'technician'])
                 ->where('u.active', 1)
                 ->where('u.deleted_at', null)
                 ->distinct()

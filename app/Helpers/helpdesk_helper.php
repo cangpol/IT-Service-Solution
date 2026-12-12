@@ -39,6 +39,27 @@ if (! function_exists('fmt_date')) {
     }
 }
 
+if (! function_exists('tanggal_id')) {
+    /** Tanggal format surat resmi: 12 Desember 2026. */
+    function tanggal_id(?string $d): string
+    {
+        if (! $d) {
+            return '-';
+        }
+        $bulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        $t     = strtotime($d);
+
+        return date('j', $t) . ' ' . $bulan[(int) date('n', $t) - 1] . ' ' . date('Y', $t);
+    }
+}
+
+if (! function_exists('laptop_status_label')) {
+    function laptop_status_label(string $s): string
+    {
+        return \App\Libraries\LaptopRequestService::statusLabel($s);
+    }
+}
+
 if (! function_exists('is_staff')) {
     function is_staff(): bool
     {
@@ -95,6 +116,8 @@ if (! function_exists('icon')) {
             'download'  => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
             'lock'      => '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
             'chevron'   => '<path d="m6 9 6 6 6-6"/>',
+            'laptop'    => '<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/>',
+            'pen'       => '<path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>',
         ];
         $svg = $paths[$name] ?? $paths['file'];
         $cls = trim('icon ' . $class);

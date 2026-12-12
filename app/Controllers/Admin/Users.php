@@ -13,7 +13,11 @@ use CodeIgniter\Shield\Entities\User;
 
 class Users extends BaseController
 {
-    private const ROLES = ['user' => 'Pelapor', 'lecturer' => 'Dosen', 'technician' => 'Teknisi', 'admin' => 'Administrator'];
+    /** Peran urut dari terendah. Kunci = grup Shield (lihat Config\AuthGroups). */
+    public const ROLES = ['user' => 'Mahasiswa', 'lecturer' => 'Dosen/Tendik', 'technician' => 'Teknisi', 'admin' => 'Admin', 'superadmin' => 'Superadmin'];
+
+    /** Peran yang hanya boleh diberikan/dikelola oleh Superadmin. */
+    public const ELEVATED = ['admin', 'superadmin'];
 
     private function record(string $action, string $target): void
     {
@@ -35,30 +39,54 @@ class Users extends BaseController
         return $p . '#7';
     }
 
-    /** Jumlah admin aktif (tidak diblokir). */
-    private function activeAdmins(): int
+    /** Jumlah superadmin aktif (tidak diblokir). */
+    private function activeSuperadmins(): int
     {
         return (int) db_connect()->table('auth_groups_users g')
             ->join('users u', 'u.id = g.user_id')
-            ->where('g.group', 'admin')->where('u.deleted_at', null)->groupStart()->where('u.status', null)->orWhere('u.status !=', 'banned')->groupEnd()
+            ->where('g.group', 'superadmin')->where('u.deleted_at', null)->groupStart()->where('u.status', null)->orWhere('u.status !=', 'banned')->groupEnd()
             ->countAllResults();
     }
 
-    private function isAdmin(User $u): bool
+    private function isSuperadmin(User $u): bool
     {
-        return in_array('admin', $u->getGroups() ?? [], true);
+        return in_array('superadmin', $u->getGroups() ?? [], true);
+    }
+
+    private function isElevated(User $u): bool
+    {
+        return array_intersect(self::ELEVATED, $u->getGroups() ?? []) !== [];
+    }
+
+    private function canElevate(): bool
+    {
+        return auth()->user()->can('roles.elevated');
+    }
+
+    /** Peran yang boleh dipilih oleh pengguna yang sedang login. */
+    private function assignableRoles(): array
+    {
+        return $this->canElevate() ? self::ROLES : array_diff_key(self::ROLES, array_flip(self::ELEVATED));
+    }
+
+    /** Admin biasa tidak boleh mengubah, mereset, atau menghapus akun Admin/Superadmin. */
+    private function guardTarget(User $u): void
+    {
+        if ($this->isElevated($u) && ! $this->canElevate() && (int) $u->id !== (int) auth()->id()) {
+            throw PageNotFoundException::forPageNotFound();
+        }
     }
 
     public function index(): string
     {
         $users = model(UserModel::class)->withIdentities()->withGroups()->orderBy('id')->findAll();
 
-        return view('admin/users/index', ['users' => $users, 'roles' => self::ROLES]);
+        return view('admin/users/index', ['users' => $users, 'roles' => self::ROLES, 'canElevate' => $this->canElevate()]);
     }
 
     public function new(): string
     {
-        return view('admin/users/form', ['u' => null, 'roles' => self::ROLES]);
+        return view('admin/users/form', ['u' => null, 'roles' => $this->assignableRoles()]);
     }
 
     public function create()
@@ -66,7 +94,7 @@ class Users extends BaseController
         $rules = [
             'full_name'  => 'required|min_length[3]|max_length[120]',
             'email'      => 'required|valid_email|max_length[190]|is_unique[auth_identities.secret]',
-            'role'       => 'required|in_list[' . implode(',', array_keys(self::ROLES)) . ']',
+            'role'       => 'required|in_list[' . implode(',', array_keys($this->assignableRoles())) . ']',
             'identifier' => 'permit_empty|max_length[40]',
             'department' => 'permit_empty|max_length[120]',
             'phone'      => 'permit_empty|max_length[30]',
@@ -110,15 +138,22 @@ class Users extends BaseController
 
     public function edit(int $id): string
     {
-        return view('admin/users/form', ['u' => $this->find($id), 'roles' => self::ROLES]);
+        $u = $this->find($id);
+        $this->guardTarget($u);
+
+        return view('admin/users/form', ['u' => $u, 'roles' => $this->assignableRoles() + array_intersect_key(self::ROLES, array_flip($u->getGroups() ?? []))]);
     }
 
     public function update(int $id)
     {
         $u = $this->find($id);
+        $this->guardTarget($u);
+        $self = (int) $u->id === (int) auth()->id();
+        // Peran akun sendiri tidak dapat diubah, jadi validasi memakai peran saat ini.
+        $allowed = $self ? array_intersect_key(self::ROLES, array_flip($u->getGroups() ?? [])) : $this->assignableRoles();
         if (! $this->validate([
             'full_name'  => 'required|min_length[3]|max_length[120]',
-            'role'       => 'required|in_list[' . implode(',', array_keys(self::ROLES)) . ']',
+            'role'       => 'required|in_list[' . implode(',', array_keys($allowed)) . ']',
             'identifier' => 'permit_empty|max_length[40]',
             'department' => 'permit_empty|max_length[120]',
             'phone'      => 'permit_empty|max_length[30]',
@@ -126,14 +161,13 @@ class Users extends BaseController
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
         }
 
-        $self   = (int) $u->id === (int) auth()->id();
         $role   = (string) $this->request->getPost('role');
         $active = (bool) $this->request->getPost('active');
-        if ($self && ($role !== 'admin' || ! $active)) {
-            return redirect()->back()->withInput()->with('error', 'Anda tidak dapat menurunkan atau menonaktifkan akun Anda sendiri.');
+        if ($self && (! in_array($role, $u->getGroups() ?? [], true) || ! $active)) {
+            return redirect()->back()->withInput()->with('error', 'Anda tidak dapat mengubah peran atau menonaktifkan akun Anda sendiri.');
         }
-        if ($this->isAdmin($u) && ($role !== 'admin' || ! $active) && $this->activeAdmins() <= 1) {
-            return redirect()->back()->withInput()->with('error', 'Harus tersisa minimal satu administrator aktif.');
+        if ($this->isSuperadmin($u) && ($role !== 'superadmin' || ! $active) && $this->activeSuperadmins() <= 1) {
+            return redirect()->back()->withInput()->with('error', 'Harus tersisa minimal satu Superadmin aktif.');
         }
 
         $u->fill([
@@ -152,7 +186,8 @@ class Users extends BaseController
 
     public function reset(int $id)
     {
-        $u    = $this->find($id);
+        $u = $this->find($id);
+        $this->guardTarget($u);
         $temp = $this->randomPassword();
         $u->fill(['password' => $temp]);
         model(UserModel::class)->save($u);
@@ -165,11 +200,12 @@ class Users extends BaseController
     public function delete(int $id)
     {
         $u = $this->find($id);
+        $this->guardTarget($u);
         if ((int) $u->id === (int) auth()->id()) {
             return redirect()->to('/admin/users')->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
         }
-        if ($this->isAdmin($u) && ! $u->isBanned() && $this->activeAdmins() <= 1) {
-            return redirect()->to('/admin/users')->with('error', 'Harus tersisa minimal satu administrator aktif.');
+        if ($this->isSuperadmin($u) && ! $u->isBanned() && $this->activeSuperadmins() <= 1) {
+            return redirect()->to('/admin/users')->with('error', 'Harus tersisa minimal satu Superadmin aktif.');
         }
 
         $db = db_connect();
@@ -177,6 +213,9 @@ class Users extends BaseController
         // Tiket tetap tersimpan (nama/email pelapor sudah disalin di tiket); hanya tautan akun dilepas.
         $db->table('tickets')->where('requester_user_id', $id)->update(['requester_user_id' => null]);
         $db->table('tickets')->where('assigned_to', $id)->update(['assigned_to' => null]);
+        // Permintaan laptop tetap tersimpan (identitas pemohon disalin), tautan akun dilepas.
+        $db->table('laptop_requests')->where('user_id', $id)->update(['user_id' => null]);
+        $db->table('laptop_requests')->where('reviewed_by', $id)->update(['reviewed_by' => null]);
         $db->table('auth_groups_users')->where('user_id', $id)->delete();
         $db->table('auth_identities')->where('user_id', $id)->delete();
         $db->table('auth_logins')->where('user_id', $id)->delete();
