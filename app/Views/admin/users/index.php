@@ -14,7 +14,9 @@
             <td><?= esc($u->identifier ?: '-') ?></td>
             <td><span class="badge <?= $u->isBanned() ? "s-spam" : "s-in_progress" ?>"><?= $u->isBanned() ? "Nonaktif" : "Aktif" ?></span></td>
             <td class="row">
+                <?php if ($canElevate || array_intersect(['admin', 'superadmin'], $u->getGroups() ?? []) === [] || (int) $u->id === (int) auth()->id()): ?>
                 <a class="btn sm ghost" href="<?= site_url('admin/users/' . $u->id) ?>">Ubah</a>
+                <?php else: ?><span class="small muted">Dikelola Superadmin</span><?php endif ?>
             </td>
         </tr>
     <?php endforeach ?>

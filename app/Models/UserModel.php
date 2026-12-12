@@ -25,7 +25,7 @@ class UserModel extends ShieldUserModel
     public function staffList(): array
     {
         $ids = db_connect()->table('auth_groups_users')
-            ->select('user_id')->whereIn('group', ['admin', 'technician'])
+            ->select('user_id')->whereIn('group', ['superadmin', 'admin', 'technician'])
             ->get()->getResultArray();
         $ids = array_column($ids, 'user_id');
         if ($ids === []) {

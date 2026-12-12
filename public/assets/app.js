@@ -173,3 +173,20 @@
     }, 300);
   });
 })();
+
+/* Permintaan laptop: pilih paket spesifikasi -> isi otomatis kolom spesifikasi (tetap bisa diubah). */
+(function () {
+  'use strict';
+  var sel = document.querySelector('select[data-spec-tiers]');
+  if (!sel) { return; }
+  var tiers = {};
+  try { tiers = JSON.parse(sel.getAttribute('data-spec-tiers')) || {}; } catch (e) { return; }
+  sel.addEventListener('change', function () {
+    var t = tiers[sel.value];
+    if (!t || sel.value === 'kustom') { return; }
+    ['cpu', 'ram', 'storage', 'display', 'gpu', 'os', 'other'].forEach(function (k) {
+      var el = document.getElementById('spec_' + k);
+      if (el) { el.value = t[k] || ''; }
+    });
+  });
+})();

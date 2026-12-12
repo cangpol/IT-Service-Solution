@@ -5,7 +5,7 @@ $loggedIn = auth()->loggedIn();
 $user     = $loggedIn ? auth()->user() : null;
 $isDosen  = $user !== null && $user->inGroup('lecturer');
 $isAdmin  = $user !== null && $user->can('users.manage');
-$adminPaths = ['admin/users', 'admin/catalog', 'admin/kb', 'admin/blocklist', 'admin/audit'];
+$adminPaths = ['admin/laptop', 'admin/letter-settings', 'admin/users', 'admin/catalog', 'admin/kb', 'admin/blocklist', 'admin/audit'];
 $inAdmin    = false;
 foreach ($adminPaths as $ap) {
     if ($path === $ap || str_starts_with($path, $ap . '/')) {
@@ -46,6 +46,7 @@ foreach ($adminPaths as $ap) {
             <?php if ($isDosen): ?>
                 <a href="<?= site_url('dosen') ?>"<?= $active('dosen') && $path !== 'dosen/lapor' ? ' aria-current="page"' : '' ?>><?= icon('ticket', 18) ?>Tiket Saya</a>
                 <a href="<?= site_url('dosen/lapor') ?>"<?= $active('dosen/lapor') ?>><?= icon('plus', 18) ?>Lapor Kendala</a>
+                <?php if ($user->can('laptop.request')): ?><a href="<?= site_url('laptop') ?>"<?= $active('laptop') ?>><?= icon('laptop', 18) ?>Permintaan Laptop</a><?php endif ?>
             <?php else: ?>
                 <a href="<?= site_url('submit') ?>"<?= $active('submit') ?>><?= icon('plus', 18) ?>Buat Tiket</a>
                 <a href="<?= site_url('track') ?>"<?= $active('track') ?>><?= icon('search', 18) ?>Lacak Tiket</a>
@@ -59,6 +60,8 @@ foreach ($adminPaths as $ap) {
                     <details<?= $inAdmin ? ' open' : '' ?>>
                         <summary><?= icon('sliders', 18) ?>Administrasi <?= icon('chevron', 16) ?></summary>
                         <div class="menu">
+                            <?php if ($user->can('laptop.review')): ?><a href="<?= site_url('admin/laptop') ?>"<?= $active('admin/laptop') ?>><?= icon('laptop', 18) ?>Permintaan Laptop</a><?php endif ?>
+                            <?php if ($user->can('signature.manage')): ?><a href="<?= site_url('admin/letter-settings') ?>"<?= $active('admin/letter-settings') ?>><?= icon('pen', 18) ?>Penandatangan Surat</a><?php endif ?>
                             <a href="<?= site_url('admin/users') ?>"<?= $active('admin/users') ?>><?= icon('users', 18) ?>Pengguna</a>
                             <a href="<?= site_url('admin/catalog') ?>"<?= $active('admin/catalog') ?>><?= icon('sliders', 18) ?>Katalog &amp; SLA</a>
                             <a href="<?= site_url('admin/kb') ?>"<?= $active('admin/kb') ?>><?= icon('book', 18) ?>Artikel Bantuan</a>
@@ -72,7 +75,7 @@ foreach ($adminPaths as $ap) {
                 <a href="<?= site_url('logout') ?>"><?= icon('logout', 18) ?>Keluar</a>
             <?php else: ?>
                 <span class="sep" aria-hidden="true"></span>
-                <a href="<?= site_url('dosen/login') ?>"<?= $active('dosen') ?>><?= icon('graduation', 18) ?>Portal Dosen</a>
+                <a href="<?= site_url('dosen/login') ?>"<?= $active('dosen') ?>><?= icon('graduation', 18) ?>Portal Dosen/Tendik</a>
                 <a class="nav-cta" href="<?= site_url('login') ?>"<?= $active('login') ?>><?= icon('login', 18) ?>Masuk Staf</a>
             <?php endif ?>
         </nav>

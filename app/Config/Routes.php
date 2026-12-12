@@ -25,6 +25,7 @@ $routes->post('track/feedback', 'Track::feedback', ['filter' => 'throttle:5,300'
 $routes->get('track/leave', 'Track::leave');
 
 $routes->get('files/(:num)', 'Files::download/$1');
+$routes->get('verifikasi/(:segment)', 'Laptop::verify/$1', ['filter' => 'throttle:30,300']);
 
 // ---- Portal dosen ----
 $routes->get('dosen/login', 'Dosen::login');
@@ -79,4 +80,29 @@ $routes->group('admin', ['filter' => 'permission:catalog.manage', 'namespace' =>
     $routes->post('kb/(:num)/delete', 'Catalog::kbDelete/$1');
     $routes->post('announcements', 'Catalog::saveAnnouncement');
     $routes->post('announcements/(:num)/delete', 'Catalog::deleteAnnouncement/$1');
+});
+
+// ---- Permintaan laptop: Dosen/Tendik ----
+$routes->group('laptop', ['filter' => 'permission:laptop.request'], static function ($routes) {
+    $routes->get('/', 'Laptop::index');
+    $routes->get('new', 'Laptop::new');
+    $routes->post('/', 'Laptop::create', ['filter' => 'throttle:5,300']);
+    $routes->get('(:num)', 'Laptop::show/$1');
+    $routes->post('(:num)/cancel', 'Laptop::cancel/$1');
+});
+// Surat rekomendasi: pemohon pemilik atau peninjau; akses dicek di controller.
+$routes->get('laptop/(:num)/letter', 'Laptop::letter/$1', ['filter' => 'session']);
+
+// ---- Permintaan laptop: verifikasi Admin/Superadmin ----
+$routes->group('admin', ['filter' => 'permission:laptop.review', 'namespace' => 'App\Controllers\Admin'], static function ($routes) {
+    $routes->get('laptop', 'LaptopRequests::index');
+    $routes->get('laptop/(:num)', 'LaptopRequests::show/$1');
+    $routes->post('laptop/(:num)/review', 'LaptopRequests::review/$1');
+});
+
+// ---- Superadmin: penandatangan surat (Kepala Biro IT) ----
+$routes->group('admin', ['filter' => 'permission:signature.manage', 'namespace' => 'App\Controllers\Admin'], static function ($routes) {
+    $routes->get('letter-settings', 'LetterSettings::index');
+    $routes->post('letter-settings', 'LetterSettings::save');
+    $routes->get('letter-settings/signature', 'LetterSettings::signature');
 });

@@ -3,9 +3,12 @@
 <?= $this->section('content') ?>
 <?php $u = auth()->user(); ?>
 <div class="row between" style="margin-bottom:14px">
-    <div><span class="badge p-high">Dosen</span><h1 style="margin:6px 0 0">Halo, <?= esc(display_name($u)) ?></h1>
+    <div><span class="badge p-high">Dosen/Tendik</span><h1 style="margin:6px 0 0">Halo, <?= esc(display_name($u)) ?></h1>
         <p class="muted" style="margin:0"><?= esc($u->department ?: 'Portal pelaporan kendala IT') ?><?= $u->identifier ? ' · NIP ' . esc($u->identifier) : '' ?></p></div>
-    <a class="btn" href="<?= site_url('dosen/lapor') ?>"><?= icon("plus", 18) ?>Lapor Kendala IT</a>
+    <div class="row">
+        <a class="btn ghost" href="<?= site_url('laptop/new') ?>"><?= icon("laptop", 18) ?>Ajukan Laptop</a>
+        <a class="btn" href="<?= site_url('dosen/lapor') ?>"><?= icon("plus", 18) ?>Lapor Kendala IT</a>
+    </div>
 </div>
 
 <div class="grid g3" style="margin-bottom:16px">

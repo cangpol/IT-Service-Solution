@@ -57,7 +57,7 @@ class InitialSeeder extends Seeder
         }
 
         $users = model(UserModel::class);
-        if ($db->table('auth_groups_users')->where('group', 'admin')->countAllResults() === 0) {
+        if ($db->table('auth_groups_users')->whereIn('group', ['admin', 'superadmin'])->countAllResults() === 0) {
             $email = env('ADMIN_EMAIL', 'admin@upitra.ac.id');
             $pass  = env('ADMIN_PASSWORD');
             $shown = false;
@@ -65,11 +65,11 @@ class InitialSeeder extends Seeder
                 $pass  = bin2hex(random_bytes(9)) . 'A#';
                 $shown = true;
             }
-            $user = new User(['username' => 'admin', 'email' => $email, 'password' => $pass, 'full_name' => 'Administrator']);
+            $user = new User(['username' => 'admin', 'email' => $email, 'password' => $pass, 'full_name' => 'Superadmin']);
             $users->save($user);
             $user = $users->findById($users->getInsertID());
             $user->activate();
-            $user->addGroup('admin');
+            $user->addGroup('superadmin');
             if ($shown) {
                 $user->forcePasswordReset();
                 CLI::write("Admin awal dibuat: {$email}  |  password sementara: {$pass}", 'yellow');
