@@ -58,3 +58,18 @@ pub async fn staff_emails(db: &PgPool) -> Vec<String> {
     .await
     .unwrap_or_default()
 }
+
+/// Teknisi yang ditugaskan; bila belum ada, semua staf.
+pub async fn assignee_or_staff_emails(db: &PgPool, ticket_id: i64) -> Vec<String> {
+    let assignee: Option<String> = sqlx::query_scalar(
+        "SELECT u.email FROM tickets t JOIN users u ON u.id = t.assigned_to WHERE t.id = $1 AND u.is_active = TRUE",
+    )
+    .bind(ticket_id)
+    .fetch_optional(db)
+    .await
+    .unwrap_or_default();
+    match assignee {
+        Some(email) => vec![email],
+        None => staff_emails(db).await,
+    }
+}

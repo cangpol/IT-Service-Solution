@@ -53,6 +53,7 @@ export default function Layout() {
               </>
             ) : (
               <>
+                <NavLink to="/dosen/login">Portal Dosen</NavLink>
                 <NavLink to="/mahasiswa/login">Portal Mahasiswa</NavLink>
                 <NavLink to="/login" className="btn sm">Masuk Staf</NavLink>
               </>

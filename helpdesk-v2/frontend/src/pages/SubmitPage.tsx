@@ -2,11 +2,13 @@ import { FormEvent, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { apiFetch, HomeData, KbArticle, uploadByToken } from '../api/client'
+import Announcements from '../components/Announcements'
 import AttachmentInput from '../components/AttachmentInput'
+import Suggestions from '../components/Suggestions'
 import { useAuth } from '../context/AuthContext'
 
 export default function SubmitPage() {
-  const { user } = useAuth()
+  const { user, isLecturer } = useAuth()
   const { data: home } = useQuery<HomeData>({
     queryKey: ['home'],
     queryFn: () => apiFetch<HomeData>('/api/home'),
@@ -105,7 +107,10 @@ export default function SubmitPage() {
   return (
     <div className="split">
       <div className="card">
-        <h1>Buat Tiket Pengaduan</h1>
+        <Announcements items={home?.announcements} />
+        <Suggestions />
+        {isLecturer && <span className="badge">Laporan Dosen</span>}
+        <h1>{isLecturer ? 'Lapor Kendala IT' : 'Buat Tiket Pengaduan'}</h1>
         {error && <div className="alert error">{error}</div>}
         {user && <div className="alert">Dikirim sebagai <b>{user.full_name}</b> ({user.email}).</div>}
         <form onSubmit={handleSubmit}>
@@ -141,7 +146,7 @@ export default function SubmitPage() {
             </div>
             <div className="field">
               <label>Lokasi</label>
-              <input type="text" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Gedung / Ruang" />
+              <input type="text" list="lokasi-kampus" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Gedung / Ruang" />
             </div>
           </div>
           {home?.assets && home.assets.length > 0 && (
@@ -174,7 +179,7 @@ export default function SubmitPage() {
           </div>
           <div className="field">
             <label>Judul masalah *</label>
-            <input type="text" required minLength={5} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Contoh: Wifi lemot di Gedung A" />
+            <input type="text" list="contoh-kendala" required minLength={5} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Contoh: Wifi lemot di Gedung A" />
             {suggestions.length > 0 && (
               <div className="small muted" style={{ marginTop: 6 }}>
                 Panduan terkait:{' '}
@@ -188,7 +193,7 @@ export default function SubmitPage() {
             <label>Uraian masalah *</label>
             <textarea required minLength={10} value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
-          <AttachmentInput onChange={setFiles} />
+          <AttachmentInput files={files} onChange={setFiles} />
           <div className="field">
             <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontWeight: 400 }}>
               <input type="checkbox" checked={privacyConsent} onChange={(e) => setPrivacyConsent(e.target.checked)} required style={{ width: 'auto', marginTop: 3 }} />

@@ -4,7 +4,7 @@ use crate::{
     state::AppState,
 };
 use axum::{
-    extract::{Path, Query, State},
+    extract::{Path, State},
     Json,
 };
 use chrono::{DateTime, Utc};
@@ -79,80 +79,6 @@ pub async fn create_problem(
     .await?;
 
     Ok(Json(json!({ "id": id, "problem_number": number })))
-}
-
-#[derive(Deserialize)]
-pub struct ReportQuery {
-    pub days: Option<i64>,
-}
-
-pub async fn reports_kpi(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Query(q): Query<ReportQuery>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    require_staff(&user)?;
-    let days = q.days.unwrap_or(30).clamp(1, 365);
-
-    let total: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM tickets WHERE status != 'spam' AND created_at >= NOW() - ($1 || ' days')::INTERVAL",
-    )
-    .bind(days.to_string())
-    .fetch_one(&state.db)
-    .await?;
-
-    let resolved: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM tickets WHERE status != 'spam' AND resolved_at IS NOT NULL AND created_at >= NOW() - ($1 || ' days')::INTERVAL",
-    )
-    .bind(days.to_string())
-    .fetch_one(&state.db)
-    .await?;
-
-    let active_backlog: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM tickets WHERE status IN ('open', 'in_progress', 'pending')",
-    )
-    .fetch_one(&state.db)
-    .await?;
-
-    let active_breached: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM tickets WHERE status IN ('open', 'in_progress') AND resolution_due_at IS NOT NULL AND resolution_due_at < NOW()",
-    )
-    .fetch_one(&state.db)
-    .await?;
-
-    let mttr_hours: Option<f64> = sqlx::query_scalar(
-        "SELECT AVG(GREATEST(0, EXTRACT(EPOCH FROM (resolved_at - created_at)) - sla_paused_seconds) / 3600.0)
-         FROM tickets WHERE status != 'spam' AND resolved_at IS NOT NULL AND created_at >= NOW() - ($1 || ' days')::INTERVAL",
-    )
-    .bind(days.to_string())
-    .fetch_one(&state.db)
-    .await?;
-
-    let mtta_hours: Option<f64> = sqlx::query_scalar(
-        "SELECT AVG(GREATEST(0, EXTRACT(EPOCH FROM (first_response_at - created_at))) / 3600.0)
-         FROM tickets WHERE status != 'spam' AND first_response_at IS NOT NULL AND created_at >= NOW() - ($1 || ' days')::INTERVAL",
-    )
-    .bind(days.to_string())
-    .fetch_one(&state.db)
-    .await?;
-
-    let csat_avg: Option<f64> = sqlx::query_scalar(
-        "SELECT AVG(f.rating::float8) FROM feedback f JOIN tickets t ON t.id = f.ticket_id WHERE t.created_at >= NOW() - ($1 || ' days')::INTERVAL",
-    )
-    .bind(days.to_string())
-    .fetch_one(&state.db)
-    .await?;
-
-    Ok(Json(json!({
-        "days": days,
-        "total": total,
-        "resolved": resolved,
-        "active_backlog": active_backlog,
-        "active_breached": active_breached,
-        "mtta_hours": mtta_hours.map(|v| (v * 10.0).round() / 10.0),
-        "mttr_hours": mttr_hours.map(|v| (v * 10.0).round() / 10.0),
-        "csat_avg": csat_avg.map(|v| (v * 100.0).round() / 100.0),
-    })))
 }
 
 #[derive(Deserialize)]
@@ -263,71 +189,6 @@ pub async fn update_problem(
     Ok(Json(json!({ "ok": true })))
 }
 
-pub async fn reports_export(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Query(q): Query<ReportQuery>,
-) -> Result<impl axum::response::IntoResponse, AppError> {
-    require_staff(&user)?;
-    let days = q.days.unwrap_or(30).clamp(1, 365);
-
-    let rows: Vec<(String, String, String, String, String, String, String, Option<String>, DateTime<Utc>, Option<DateTime<Utc>>, i32)> =
-        sqlx::query_as(
-            "SELECT t.ticket_number, t.title, t.ticket_type, c.name, t.priority, t.status, t.requester_name, t.location, t.created_at, t.resolved_at, t.sla_paused_seconds
-             FROM tickets t
-             JOIN categories c ON c.id = t.category_id
-             WHERE t.created_at >= NOW() - ($1 || ' days')::INTERVAL
-             ORDER BY t.id",
-        )
-        .bind(days.to_string())
-        .fetch_all(&state.db)
-        .await?;
-
-    let mut csv = String::from("\u{FEFF}Nomor,Judul,Jenis,Kategori,Prioritas,Status,Pelapor,Lokasi,Dibuat,Selesai,Jeda(menit)\n");
-    let sanitize = |s: &str| -> String {
-        let safe = if s.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-            format!("'{}", s)
-        } else {
-            s.to_string()
-        };
-        format!("\"{}\"", safe.replace('"', "\"\""))
-    };
-
-    for (num, title, ttype, cat, pri, stat, req, loc, created, resolved, paused) in &rows {
-        csv.push_str(&format!(
-            "{},{},{},{},{},{},{},{},{},{},{}\n",
-            sanitize(num),
-            sanitize(title),
-            sanitize(ttype),
-            sanitize(cat),
-            sanitize(pri),
-            sanitize(stat),
-            sanitize(req),
-            sanitize(loc.as_deref().unwrap_or("-")),
-            created.format("%Y-%m-%d %H:%M"),
-            resolved.map(|d| d.format("%Y-%m-%d %H:%M").to_string()).unwrap_or_else(|| "-".to_string()),
-            paused / 60
-        ));
-    }
-
-    let _ = sqlx::query(
-        "INSERT INTO audit_logs (actor_id, actor_name, action, target) VALUES ($1, $2, 'reports.export', $3)",
-    )
-    .bind(user.id)
-    .bind(&user.full_name)
-    .bind(format!("{} hari ({} baris)", days, rows.len()))
-    .execute(&state.db)
-    .await;
-
-    Ok((
-        [
-            (axum::http::header::CONTENT_TYPE, "text/csv; charset=utf-8".to_string()),
-            (axum::http::header::CONTENT_DISPOSITION, format!("attachment; filename=\"kpi_helpdesk_{}d.csv\"", days)),
-        ],
-        csv,
-    ))
-}
-
 // ---- Admin Catalog (Categories, SLA, Announcements, Holidays) ----
 
 pub async fn get_catalog(
@@ -393,6 +254,9 @@ pub async fn save_category(
     Json(payload): Json<SaveCategoryPayload>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     require_admin(&user)?;
+    if payload.name.trim().is_empty() {
+        return Err(AppError::BadRequest("Nama kategori wajib diisi.".to_string()));
+    }
     let active = payload.is_active.unwrap_or(true);
     if let Some(id) = payload.id {
         sqlx::query("UPDATE categories SET name = $1, description = $2, is_active = $3 WHERE id = $4")
@@ -413,6 +277,28 @@ pub async fn save_category(
     Ok(Json(json!({ "ok": true })))
 }
 
+pub async fn delete_category(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<i64>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(&user)?;
+    let used: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tickets WHERE category_id = $1")
+        .bind(id)
+        .fetch_one(&state.db)
+        .await?;
+    if used > 0 {
+        return Err(AppError::BadRequest("Kategori sudah dipakai tiket. Nonaktifkan saja.".to_string()));
+    }
+    let name: String = sqlx::query_scalar("DELETE FROM categories WHERE id = $1 RETURNING name")
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Kategori tidak ditemukan.".to_string()))?;
+    audit(&state.db, &user, "category.delete", &name).await;
+    Ok(Json(json!({ "ok": true })))
+}
+
 #[derive(Deserialize)]
 pub struct SaveSlaPayload {
     pub priority: String,
@@ -426,7 +312,7 @@ pub async fn save_sla(
     Json(payload): Json<SaveSlaPayload>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     require_admin(&user)?;
-    if payload.response_minutes < 1 || payload.resolution_minutes < payload.response_minutes {
+    if payload.response_minutes < 1 || payload.resolution_minutes < payload.response_minutes || payload.resolution_minutes > 525_600 {
         return Err(AppError::BadRequest("Nilai SLA tidak valid.".to_string()));
     }
     sqlx::query(
@@ -478,14 +364,16 @@ pub async fn delete_announcement(
 
 pub async fn list_assets(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<serde_json::Value>>, AppError> {
     require_admin(&user)?;
-    let rows = sqlx::query_as::<_, (i64, String, String, String, String, String, Option<String>)>(
-        "SELECT id, asset_tag, name, type, location, status, notes FROM assets ORDER BY location, name",
+    let rows = sqlx::query_as::<_, (i64, String, String, String, String, String, Option<String>, i64)>(
+        "SELECT id, asset_tag, name, type, location, status, notes,
+                (SELECT COUNT(*) FROM tickets t WHERE t.asset_id = assets.id)
+         FROM assets ORDER BY location, name",
     )
     .fetch_all(&state.db)
     .await?
     .into_iter()
-    .map(|(id, asset_tag, name, rtype, location, status, notes)| {
-        json!({ "id": id, "asset_tag": asset_tag, "name": name, "type": rtype, "location": location, "status": status, "notes": notes })
+    .map(|(id, asset_tag, name, rtype, location, status, notes, ticket_count)| {
+        json!({ "id": id, "asset_tag": asset_tag, "name": name, "type": rtype, "location": location, "status": status, "notes": notes, "ticket_count": ticket_count })
     })
     .collect();
     Ok(Json(rows))
@@ -493,6 +381,7 @@ pub async fn list_assets(State(state): State<AppState>, user: AuthUser) -> Resul
 
 #[derive(Deserialize)]
 pub struct SaveAssetPayload {
+    pub id: Option<i64>,
     pub asset_tag: String,
     pub name: String,
     pub rtype: String,
@@ -507,18 +396,28 @@ pub async fn save_asset(
     Json(payload): Json<SaveAssetPayload>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     require_admin(&user)?;
-    sqlx::query(
-        "INSERT INTO assets (asset_tag, name, type, location, status, notes) VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (asset_tag) DO UPDATE SET name = $2, type = $3, location = $4, status = $5, notes = $6, updated_at = NOW()",
-    )
-    .bind(payload.asset_tag.trim().to_uppercase())
-    .bind(payload.name.trim())
-    .bind(payload.rtype.trim())
-    .bind(payload.location.trim())
-    .bind(&payload.status)
-    .bind(payload.notes.as_deref().map(str::trim).filter(|s| !s.is_empty()))
-    .execute(&state.db)
-    .await?;
+    let tag = payload.asset_tag.trim().to_uppercase();
+    if tag.is_empty() || payload.name.trim().is_empty() || payload.location.trim().is_empty() {
+        return Err(AppError::BadRequest("Kode, nama, dan lokasi aset wajib diisi.".to_string()));
+    }
+    let sql = match payload.id {
+        Some(_) => "UPDATE assets SET asset_tag = $1, name = $2, type = $3, location = $4, status = $5, notes = $6, updated_at = NOW() WHERE id = $7",
+        None => "INSERT INTO assets (asset_tag, name, type, location, status, notes) VALUES ($1, $2, $3, $4, $5, $6)",
+    };
+    let mut query = sqlx::query(sql)
+        .bind(&tag)
+        .bind(payload.name.trim())
+        .bind(payload.rtype.trim())
+        .bind(payload.location.trim())
+        .bind(&payload.status)
+        .bind(payload.notes.as_deref().map(str::trim).filter(|s| !s.is_empty()));
+    if let Some(id) = payload.id {
+        query = query.bind(id);
+    }
+    if query.execute(&state.db).await?.rows_affected() == 0 {
+        return Err(AppError::NotFound("Aset tidak ditemukan.".to_string()));
+    }
+    audit(&state.db, &user, if payload.id.is_some() { "asset.update" } else { "asset.create" }, &tag).await;
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -551,6 +450,7 @@ pub struct CreateUserPayload {
     pub role: String,
     pub identifier: Option<String>,
     pub department: Option<String>,
+    pub phone: Option<String>,
 }
 
 pub async fn create_user(
@@ -566,8 +466,8 @@ pub async fn create_user(
     let uname = email.split('@').next().unwrap_or("user").to_string();
 
     sqlx::query(
-        "INSERT INTO users (username, email, password_hash, full_name, identifier, department, role, is_active, force_password_reset)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE, TRUE)",
+        "INSERT INTO users (username, email, password_hash, full_name, identifier, department, role, is_active, force_password_reset, phone)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE, TRUE, $8)",
     )
     .bind(format!("{}_{}", uname, chrono::Utc::now().timestamp() % 10000))
     .bind(&email)
@@ -576,6 +476,7 @@ pub async fn create_user(
     .bind(payload.identifier.as_deref().map(str::trim))
     .bind(payload.department.as_deref().map(str::trim))
     .bind(&payload.role)
+    .bind(payload.phone.as_deref().map(str::trim).filter(|s| !s.is_empty()))
     .execute(&state.db)
     .await?;
 
@@ -757,6 +658,44 @@ fn check_assignable_role(actor: &AuthUser, role: &str) -> Result<(), AppError> {
         return Err(AppError::Forbidden("Hanya Superadmin yang dapat memberi peran Admin atau Superadmin.".to_string()));
     }
     Ok(())
+}
+
+#[derive(Deserialize)]
+pub struct ProfilePayload {
+    pub full_name: String,
+    pub identifier: Option<String>,
+    pub department: Option<String>,
+    pub phone: Option<String>,
+}
+
+/// Data diri (bukan peran/status), sehingga Admin boleh mengubah datanya sendiri.
+pub async fn update_user_profile(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<i64>,
+    Json(p): Json<ProfilePayload>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(&user)?;
+    if id != user.id {
+        manageable_user(&state.db, &user, id).await?;
+    }
+    if p.full_name.trim().chars().count() < 3 {
+        return Err(AppError::BadRequest("Nama minimal 3 karakter.".to_string()));
+    }
+    let clean = |v: &Option<String>| v.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    let email: String = sqlx::query_scalar(
+        "UPDATE users SET full_name = $1, identifier = $2, department = $3, phone = $4, updated_at = NOW() WHERE id = $5 RETURNING email",
+    )
+    .bind(p.full_name.trim())
+    .bind(clean(&p.identifier))
+    .bind(clean(&p.department))
+    .bind(clean(&p.phone))
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Akun tidak ditemukan.".to_string()))?;
+    audit(&state.db, &user, "user.profile", &email).await;
+    Ok(Json(json!({ "ok": true })))
 }
 
 #[derive(Deserialize)]

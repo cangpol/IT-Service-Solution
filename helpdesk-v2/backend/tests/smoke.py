@@ -11,10 +11,13 @@ BASE = os.environ.get("BASE_URL", "http://127.0.0.1:8080")
 
 
 def client():
+    # Tiap klien memakai IP berbeda (dipercaya dari loopback) agar batas laju tidak saling memengaruhi.
+    client.ip += 1
+    ip = f"203.0.113.{client.ip}"
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
 
     def call(method, path, body=None, raw=None, headers=None):
-        h = dict(headers or {})
+        h = dict(headers or {}, **{"X-Real-IP": ip})
         data = raw
         if body is not None:
             data, h["Content-Type"] = json.dumps(body).encode(), "application/json"
@@ -29,6 +32,9 @@ def client():
             return status, text
 
     return call
+
+
+client.ip = 0
 
 
 def expect(label, result, status):
@@ -122,4 +128,51 @@ expect("hapus alice", manager("DELETE", f"/api/admin/users/{ids['alice@upitra.ac
 expect("sesi alice berakhir", alice("GET", "/api/auth/me"), 401)
 kept = expect("tiket alice tetap ada", tech("GET", f"/api/tickets/{number}"), 200)["ticket"]
 assert kept["requester_user_id"] is None and kept["requester_name"] == "alice", kept
+# Daftar tiket: cari, filter, halaman, statistik
+listing = expect("cari tiket", tech("GET", "/api/tickets?q=proyektor&reporter_type=umum"), 200)
+assert listing["total"] == 1 and listing["rows"][0]["ticket"]["ticket_number"] == made["ticket_number"], listing
+assert expect("halaman di luar data", tech("GET", "/api/tickets?page=99"), 200)["rows"] == []
+assert expect("karakter % dicari apa adanya", tech("GET", "/api/tickets?q=%25"), 200)["total"] == 0
+for f in ("sla=breached", "sla=at_risk", "suspicious=true", "mine=true"):
+    expect(f"filter {f}", tech("GET", f"/api/tickets?{f}"), 200)
+own = expect("tiket milik sendiri", bob("GET", "/api/tickets?reporter_type=dosen&suspicious=true"), 200)
+assert own["total"] == 0 and own["suspicious"] == 0, own
+
+# Balasan pelapor login
+mine_no = expect("bob buat tiket", bob("POST", "/api/submit", dict(ticket, title="Printer lab rusak", location="Lab 1")), 200)["ticket_number"]
+expect("bob balas", bob("POST", f"/api/tickets/{mine_no}/reply", {"body": "masih rusak"}), 200)
+
+# Laporan
+kpi = expect("kpi", tech("GET", "/api/reports/kpi?from=2000-01-01&to=2100-01-01"), 200)
+assert kpi["total"] == 3 and kpi["resolved"] == 0 and kpi["reopen_count"] == 0, kpi
+assert any(r["label"] == "Lab 1" for r in kpi["by_location"]) and kpi["technicians"], kpi
+assert expect("kpi periode kosong", tech("GET", "/api/reports/kpi?from=2000-01-01&to=2000-01-02"), 200)["total"] == 0
+assert b"Status SLA" in expect("csv", tech("GET", "/api/reports/export"), 200)
+expect("mahasiswa tidak bisa lihat laporan", bob("GET", "/api/reports/kpi"), 403)
+
+# Problem
+prob = expect("buat problem", tech("POST", "/api/problems", {"title": "AP sering hang"}), 200)["id"]
+expect("ubah problem", tech("PATCH", f"/api/problems/{prob}", {"title": "AP sering hang", "status": "known_error", "workaround": "restart"}), 200)
+expect("detail problem", tech("GET", f"/api/problems/{prob}"), 200)
+
+# Katalog, aset, profil
+expect("ubah sla", admin("POST", "/api/admin/sla", {"priority": "low", "response_minutes": 100, "resolution_minutes": 200}), 200)
+expect("sla tidak valid", admin("POST", "/api/admin/sla", {"priority": "low", "response_minutes": 100, "resolution_minutes": 50}), 400)
+expect("kategori terpakai tidak bisa dihapus", admin("DELETE", f"/api/admin/categories/{category}"), 400)
+expect("tambah kategori", admin("POST", "/api/admin/categories", {"name": "Uji Hapus"}), 200)
+new_cat = [c for c in expect("katalog", admin("GET", "/api/admin/catalog"), 200)["categories"] if c["name"] == "Uji Hapus"][0]["id"]
+expect("hapus kategori", admin("DELETE", f"/api/admin/categories/{new_cat}"), 200)
+asset = {"asset_tag": "ap-01", "name": "AP Lobi", "rtype": "Access Point", "location": "Lobi", "status": "active"}
+expect("tambah aset", admin("POST", "/api/admin/assets", asset), 200)
+expect("kode aset ganda ditolak", admin("POST", "/api/admin/assets", asset), 400)
+asset_id = expect("daftar aset", admin("GET", "/api/admin/assets"), 200)[0]["id"]
+expect("ubah aset", admin("POST", "/api/admin/assets", dict(asset, id=asset_id, status="retired", notes="rusak")), 200)
+expect("ubah profil bob", admin("POST", f"/api/admin/users/{ids['bob@upitra.ac.id']}/profile", {"full_name": "Bob Baru", "phone": "0812"}), 200)
+expect("admin biasa tidak bisa ubah superadmin", manager("POST", f"/api/admin/users/{boss}/profile", {"full_name": "Coba"}), 403)
+
+# Batas laju
+spammer = client()
+codes = [spammer("POST", "/api/track/resend", {"ticket_number": "X", "requester_email": "a@b.c"})[0] for _ in range(4)]
+assert codes == [200, 200, 200, 429], codes
+print("ok  batas laju kirim ulang kode")
 print("SEMUA LULUS")

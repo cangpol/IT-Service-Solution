@@ -3,178 +3,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch, fmtDate, Role, ROLE_LABELS, User } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 
-export function AdminCatalogPage() {
-  const qc = useQueryClient()
-  const { data } = useQuery<{
-    categories: Array<{ id: number; name: string; description?: string; is_active: boolean }>
-    sla: Array<{ priority: string; response_minutes: number; resolution_minutes: number }>
-    announcements: Array<{ id: number; title: string; message: string; severity: string }>
-    holidays: Array<{ id: number; holiday_date: string; name: string }>
-  }>({
-    queryKey: ['admin-catalog'],
-    queryFn: () => apiFetch('/api/admin/catalog'),
-  })
-
-  const [catName, setCatName] = useState('')
-  const [catDesc, setCatDesc] = useState('')
-  const [annTitle, setAnnTitle] = useState('')
-  const [annMsg, setAnnMsg] = useState('')
-  const [annSev, setAnnSev] = useState('warning')
-  const [holDate, setHolDate] = useState('')
-  const [holName, setHolName] = useState('')
-
-  const addCategory = async (e: FormEvent) => {
-    e.preventDefault()
-    await apiFetch('/api/admin/categories', { method: 'POST', body: JSON.stringify({ name: catName, description: catDesc || null }) })
-    setCatName('')
-    setCatDesc('')
-    await qc.invalidateQueries({ queryKey: ['admin-catalog'] })
-  }
-
-  const addAnnouncement = async (e: FormEvent) => {
-    e.preventDefault()
-    await apiFetch('/api/admin/announcements', { method: 'POST', body: JSON.stringify({ title: annTitle, message: annMsg, severity: annSev }) })
-    setAnnTitle('')
-    setAnnMsg('')
-    await qc.invalidateQueries({ queryKey: ['admin-catalog'] })
-  }
-
-  const addHoliday = async (e: FormEvent) => {
-    e.preventDefault()
-    await apiFetch('/api/admin/holidays', { method: 'POST', body: JSON.stringify({ holiday_date: holDate, name: holName }) })
-    setHolDate('')
-    setHolName('')
-    await qc.invalidateQueries({ queryKey: ['admin-catalog'] })
-  }
-
-  return (
-    <div>
-      <h1>Katalog, SLA, Pengumuman &amp; Hari Libur</h1>
-      <div className="grid g2">
-        <div className="card">
-          <h2>Kategori Layanan</h2>
-          {data?.categories.map((c) => (
-            <div key={c.id} className="small" style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-              <b>{c.name}</b> — <span className="muted">{c.description || '-'}</span>
-            </div>
-          ))}
-          <form onSubmit={addCategory} className="row" style={{ marginTop: 12 }}>
-            <input type="text" required placeholder="Nama kategori" value={catName} onChange={(e) => setCatName(e.target.value)} style={{ flex: 1 }} />
-            <input type="text" placeholder="Deskripsi" value={catDesc} onChange={(e) => setCatDesc(e.target.value)} style={{ flex: 1 }} />
-            <button className="btn sm">Tambah</button>
-          </form>
-        </div>
-
-        <div className="card">
-          <h2>Kebijakan SLA (Menit Jam Kerja)</h2>
-          <table>
-            <thead><tr><th>Prioritas</th><th>Respons</th><th>Penyelesaian</th></tr></thead>
-            <tbody>
-              {data?.sla.map((s) => (
-                <tr key={s.priority}>
-                  <td><b>{s.priority}</b></td>
-                  <td>{s.response_minutes} mnt</td>
-                  <td>{s.resolution_minutes} mnt</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div className="grid g2">
-        <div className="card">
-          <h2>Pengumuman Layanan / Gangguan Massal</h2>
-          {data?.announcements.map((a) => (
-            <div key={a.id} className="row between small" style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-              <div><b>{a.title}</b> ({a.severity})<div className="muted">{a.message}</div></div>
-              <button className="btn sm ghost" onClick={async () => { await apiFetch(`/api/admin/announcements/${a.id}`, { method: 'DELETE' }); await qc.invalidateQueries({ queryKey: ['admin-catalog'] }) }}>Hapus</button>
-            </div>
-          ))}
-          <form onSubmit={addAnnouncement} style={{ marginTop: 12 }}>
-            <div className="field"><input type="text" required placeholder="Judul pengumuman" value={annTitle} onChange={(e) => setAnnTitle(e.target.value)} /></div>
-            <div className="field"><select value={annSev} onChange={(e) => setAnnSev(e.target.value)}><option value="info">Info</option><option value="warning">Peringatan</option><option value="critical">Kritis</option></select></div>
-            <div className="field"><textarea required placeholder="Pesan..." value={annMsg} onChange={(e) => setAnnMsg(e.target.value)} /></div>
-            <button className="btn sm">Terbitkan</button>
-          </form>
-        </div>
-
-        <div className="card">
-          <h2>Kalender Hari Libur Nasional</h2>
-          {data?.holidays.map((h) => (
-            <div key={h.id} className="row between small" style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-              <span><b className="mono">{h.holiday_date}</b> — {h.name}</span>
-              <button className="btn sm ghost" onClick={async () => { await apiFetch(`/api/admin/holidays/${h.id}`, { method: 'DELETE' }); await qc.invalidateQueries({ queryKey: ['admin-catalog'] }) }}>Hapus</button>
-            </div>
-          ))}
-          <form onSubmit={addHoliday} className="row" style={{ marginTop: 12 }}>
-            <input type="date" required value={holDate} onChange={(e) => setHolDate(e.target.value)} style={{ width: 'auto' }} />
-            <input type="text" required placeholder="Nama hari libur" value={holName} onChange={(e) => setHolName(e.target.value)} style={{ flex: 1 }} />
-            <button className="btn sm">Tambah</button>
-          </form>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-export function AdminAssetsPage() {
-  const qc = useQueryClient()
-  const { data: assets } = useQuery<Array<{ id: number; asset_tag: string; name: string; type: string; location: string; status: string }>>({
-    queryKey: ['admin-assets'],
-    queryFn: () => apiFetch('/api/admin/assets'),
-  })
-
-  const [tag, setTag] = useState('')
-  const [name, setName] = useState('')
-  const [rtype, setRtype] = useState('Access Point')
-  const [location, setLocation] = useState('')
-
-  const handleSave = async (e: FormEvent) => {
-    e.preventDefault()
-    await apiFetch('/api/admin/assets', { method: 'POST', body: JSON.stringify({ asset_tag: tag, name, rtype, location, status: 'active' }) })
-    setTag('')
-    setName('')
-    setLocation('')
-    await qc.invalidateQueries({ queryKey: ['admin-assets'] })
-  }
-
-  return (
-    <div>
-      <h1>Inventaris Aset IT (CMDB)</h1>
-      <div className="split">
-        <div className="card">
-          <table>
-            <thead><tr><th>Kode</th><th>Nama</th><th>Tipe</th><th>Lokasi</th><th>Status</th><th></th></tr></thead>
-            <tbody>
-              {assets?.map((a) => (
-                <tr key={a.id}>
-                  <td className="mono">{a.asset_tag}</td>
-                  <td>{a.name}</td>
-                  <td>{a.type}</td>
-                  <td>{a.location}</td>
-                  <td><span className="badge">{a.status}</span></td>
-                  <td><button className="btn sm ghost" onClick={async () => { await apiFetch(`/api/admin/assets/${a.id}`, { method: 'DELETE' }); await qc.invalidateQueries({ queryKey: ['admin-assets'] }) }}>Hapus</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="card">
-          <h2>Tambah Aset IT</h2>
-          <form onSubmit={handleSave}>
-            <div className="field"><label>Kode Aset *</label><input type="text" required value={tag} onChange={(e) => setTag(e.target.value)} placeholder="AP-GDA-01" /></div>
-            <div className="field"><label>Nama Perangkat *</label><input type="text" required value={name} onChange={(e) => setName(e.target.value)} /></div>
-            <div className="field"><label>Tipe</label><input type="text" required value={rtype} onChange={(e) => setRtype(e.target.value)} /></div>
-            <div className="field"><label>Lokasi *</label><input type="text" required value={location} onChange={(e) => setLocation(e.target.value)} /></div>
-            <button className="btn block">Simpan Aset</button>
-          </form>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 export function AdminUsersPage() {
   const qc = useQueryClient()
   const { user: me, isSuperadmin } = useAuth()
@@ -185,6 +13,8 @@ export function AdminUsersPage() {
 
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
+  const [profile, setProfile] = useState({ identifier: '', department: '', phone: '' })
+  const [editing, setEditing] = useState<{ id: number; full_name: string; identifier: string; department: string; phone: string } | null>(null)
   const [role, setRole] = useState<Role>('technician')
   const [tempPw, setTempPw] = useState<{ email: string; password: string } | null>(null)
   const [error, setError] = useState('')
@@ -200,11 +30,12 @@ export function AdminUsersPage() {
     try {
       const res = await apiFetch<{ temp_password: string }>('/api/admin/users', {
         method: 'POST',
-        body: JSON.stringify({ full_name: fullName, email, role }),
+        body: JSON.stringify({ full_name: fullName, email, role, ...profile }),
       })
       setTempPw({ email, password: res.temp_password })
       setFullName('')
       setEmail('')
+      setProfile({ identifier: '', department: '', phone: '' })
       await qc.invalidateQueries({ queryKey: ['admin-users'] })
     } catch (err) {
       setError((err as Error).message)
@@ -222,6 +53,23 @@ export function AdminUsersPage() {
     }
     await qc.invalidateQueries({ queryKey: ['admin-users'] })
   }
+
+  const saveProfile = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!editing) return
+    setError('')
+    setNotice('')
+    try {
+      await apiFetch(`/api/admin/users/${editing.id}/profile`, { method: 'POST', body: JSON.stringify(editing) })
+      setEditing(null)
+      setNotice('Data diri disimpan.')
+      await qc.invalidateQueries({ queryKey: ['admin-users'] })
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }
+
+  const PROFILE_FIELDS = [['identifier', 'NIM / NIP', 40], ['department', 'Unit / Prodi', 120], ['phone', 'No. telepon', 30]] as const
 
   const resetPassword = async (u: User) => {
     if (!window.confirm(`Reset password ${u.email}? Semua sesinya akan diakhiri.`)) return
@@ -281,6 +129,9 @@ export function AdminUsersPage() {
                       )}
                     </td>
                     <td>
+                      {(u.id === me?.id || !locked) && (
+                        <button className="btn sm ghost" onClick={() => setEditing({ id: u.id, full_name: u.full_name, identifier: u.identifier ?? '', department: u.department ?? '', phone: u.phone ?? '' })}>Ubah data</button>
+                      )}
                       {!locked && (
                         <div className="row">
                           <button className="btn sm ghost" onClick={() => resetPassword(u)}>Reset password</button>
@@ -295,6 +146,19 @@ export function AdminUsersPage() {
           </table>
           {!isSuperadmin && <p className="small muted">Akun Admin dan Superadmin hanya dapat diubah oleh Superadmin.</p>}
         </div>
+        <div>
+        {editing && (
+          <div className="card">
+            <h2>Ubah Data Diri</h2>
+            <form onSubmit={saveProfile}>
+              <div className="field"><label>Nama lengkap *</label><input type="text" required minLength={3} maxLength={120} value={editing.full_name} onChange={(e) => setEditing({ ...editing, full_name: e.target.value })} /></div>
+              {PROFILE_FIELDS.map(([key, label, max]) => (
+                <div key={key} className="field"><label>{label}</label><input type="text" maxLength={max} value={editing[key]} onChange={(e) => setEditing({ ...editing, [key]: e.target.value })} /></div>
+              ))}
+              <div className="row"><button className="btn">Simpan</button><button type="button" className="btn ghost" onClick={() => setEditing(null)}>Batal</button></div>
+            </form>
+          </div>
+        )}
         <div className="card">
           <h2>Tambah Akun</h2>
           <form onSubmit={handleCreate}>
@@ -304,8 +168,12 @@ export function AdminUsersPage() {
               <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
                 {assignable.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
               </select></div>
+            {PROFILE_FIELDS.map(([key, label, max]) => (
+              <div key={key} className="field"><label>{label}</label><input type="text" maxLength={max} value={profile[key]} onChange={(e) => setProfile({ ...profile, [key]: e.target.value })} /></div>
+            ))}
             <button className="btn block">Buat Akun</button>
           </form>
+        </div>
         </div>
       </div>
     </div>

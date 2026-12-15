@@ -135,10 +135,11 @@ async fn main() {
         .route("/api/problems", post(routes::admin::create_problem))
         .route("/api/problems/:id", get(routes::admin::show_problem))
         .route("/api/problems/:id", patch(routes::admin::update_problem))
-        .route("/api/reports/kpi", get(routes::admin::reports_kpi))
-        .route("/api/reports/export", get(routes::admin::reports_export))
+        .route("/api/reports/kpi", get(routes::reports::reports_kpi))
+        .route("/api/reports/export", get(routes::reports::reports_export))
         .route("/api/admin/catalog", get(routes::admin::get_catalog))
         .route("/api/admin/categories", post(routes::admin::save_category))
+        .route("/api/admin/categories/:id", delete(routes::admin::delete_category))
         .route("/api/admin/sla", post(routes::admin::save_sla))
         .route("/api/admin/announcements", post(routes::admin::save_announcement))
         .route("/api/admin/announcements/:id", delete(routes::admin::delete_announcement))
@@ -150,6 +151,7 @@ async fn main() {
         .route("/api/admin/users", get(routes::admin::list_users))
         .route("/api/admin/users", post(routes::admin::create_user))
         .route("/api/admin/users/:id", patch(routes::admin::update_user).delete(routes::admin::delete_user))
+        .route("/api/admin/users/:id/profile", post(routes::admin::update_user_profile))
         .route("/api/admin/users/:id/reset", post(routes::admin::reset_user_password))
         .route("/api/admin/kb", get(routes::admin::list_kb).post(routes::admin::save_kb))
         .route("/api/admin/kb/:id", delete(routes::admin::delete_kb))
@@ -171,6 +173,10 @@ async fn main() {
         .route("/api/admin/blocklist", post(routes::admin::add_blocklist))
         .route("/api/admin/blocklist/:id", delete(routes::admin::delete_blocklist))
         .route("/api/admin/audit", get(routes::admin::list_audit))
+        .route_layer(axum::middleware::from_fn_with_state(
+            services::throttle::Throttle::default(),
+            services::throttle::limit,
+        ))
         .with_state(state)
         .layer(TraceLayer::new_for_http())
         .layer(cors);

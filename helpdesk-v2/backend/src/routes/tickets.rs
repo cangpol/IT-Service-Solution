@@ -3,7 +3,7 @@ use crate::{
     services::{
         attachment,
         auth::{require_staff, AuthUser},
-        notifier,
+        notifier, spam,
         ticket::{
             allowed_transitions, compute_sla_dates, log_ticket_event, sla_state, PRIORITIES,
         },
@@ -36,6 +36,7 @@ pub struct TicketSummary {
     pub resolved_at: Option<DateTime<Utc>>,
     pub sla_paused_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
+    pub suspicious: bool,
 }
 
 #[derive(Serialize, FromRow)]
@@ -256,52 +257,99 @@ pub async fn load_ticket_bundle(
 
 #[derive(Deserialize)]
 pub struct TicketListQuery {
+    pub q: Option<String>,
     pub status: Option<String>,
     pub priority: Option<String>,
     pub ticket_type: Option<String>,
+    pub reporter_type: Option<String>,
+    pub sla: Option<String>,
     pub mine: Option<bool>,
+    pub suspicious: Option<bool>,
+    pub page: Option<i64>,
 }
+
+const PER_PAGE: i64 = 20;
+
+/// `$1` = staf (false: hanya tiket milik `$2`); `$13` = ambang skor spam.
+const LIST_WHERE: &str = "($1 OR requester_user_id = $2)
+    AND ($3::text IS NULL OR status = $3)
+    AND ($4::text IS NULL OR priority = $4)
+    AND ($5::text IS NULL OR ticket_type = $5)
+    AND (NOT $1 OR $6::text IS NULL OR reporter_type = $6)
+    AND (NOT $1 OR NOT $7 OR assigned_to = $2)
+    AND (NOT $1 OR NOT $8 OR (spam_score >= $13 AND NOT spam_reviewed AND status != 'spam'))
+    AND ($9::text IS NULL OR ticket_number ILIKE $9 OR title ILIKE $9 OR requester_name ILIKE $9)
+    AND (NOT $10 OR (status IN ('open', 'in_progress') AND resolution_due_at < NOW()))
+    AND (NOT $11 OR (status IN ('open', 'in_progress') AND resolution_due_at BETWEEN NOW() AND NOW() + INTERVAL '1 hour'))
+    AND $12";
 
 pub async fn list_tickets(
     State(state): State<AppState>,
     user: AuthUser,
     Query(q): Query<TicketListQuery>,
-) -> Result<Json<Vec<serde_json::Value>>, AppError> {
-    let rows = if user.is_staff() {
-        sqlx::query_as::<_, TicketSummary>(
-            "SELECT id, ticket_number, title, category_id, ticket_type, urgency, approval_status,
-                    priority, status, requester_name, reporter_type, resolution_due_at, resolved_at,
-                    sla_paused_at, created_at
-             FROM tickets
-             WHERE ($1::text IS NULL OR status = $1)
-               AND ($2::text IS NULL OR priority = $2)
-               AND ($3::text IS NULL OR ticket_type = $3)
-               AND ($4::boolean = FALSE OR assigned_to = $5)
-             ORDER BY id DESC LIMIT 100",
-        )
-        .bind(q.status.filter(|s| !s.is_empty()))
-        .bind(q.priority.filter(|s| !s.is_empty()))
-        .bind(q.ticket_type.filter(|s| !s.is_empty()))
-        .bind(q.mine.unwrap_or(false))
+) -> Result<Json<serde_json::Value>, AppError> {
+    let staff = user.is_staff();
+    let page = q.page.unwrap_or(1).clamp(1, 1_000_000);
+    let text = |v: &Option<String>| v.clone().filter(|s| !s.trim().is_empty());
+    let search = text(&q.q).map(|s| format!("%{}%", s.trim().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")));
+
+    macro_rules! filtered {
+        ($query:expr) => {
+            $query
+                .bind(staff)
+                .bind(user.id)
+                .bind(text(&q.status))
+                .bind(text(&q.priority))
+                .bind(text(&q.ticket_type))
+                .bind(text(&q.reporter_type))
+                .bind(q.mine.unwrap_or(false))
+                .bind(q.suspicious.unwrap_or(false))
+                .bind(search.clone())
+                .bind(q.sla.as_deref() == Some("breached"))
+                .bind(q.sla.as_deref() == Some("at_risk"))
+                .bind(true)
+                .bind(spam::THRESHOLD)
+        };
+    }
+
+    let count_sql = format!("SELECT COUNT(*) FROM tickets WHERE {LIST_WHERE}");
+    let total: i64 = filtered!(sqlx::query_scalar(&count_sql)).fetch_one(&state.db).await?;
+
+    let list_sql = format!(
+        "SELECT id, ticket_number, title, category_id, ticket_type, urgency, approval_status,
+                priority, status, requester_name, reporter_type, resolution_due_at, resolved_at,
+                sla_paused_at, created_at,
+                ($1 AND spam_score >= $13 AND NOT spam_reviewed AND status != 'spam') AS suspicious
+         FROM tickets WHERE {LIST_WHERE} ORDER BY id DESC LIMIT $14 OFFSET $15"
+    );
+    let rows: Vec<TicketSummary> = filtered!(sqlx::query_as(&list_sql))
+        .bind(PER_PAGE)
+        .bind((page - 1) * PER_PAGE)
+        .fetch_all(&state.db)
+        .await?;
+
+    // Statistik mencakup semua tiket yang boleh dilihat, tidak terpengaruh filter.
+    let counts: Vec<(String, i64)> = sqlx::query_as("SELECT status, COUNT(*) FROM tickets WHERE ($1 OR requester_user_id = $2) GROUP BY status")
+        .bind(staff)
         .bind(user.id)
         .fetch_all(&state.db)
+        .await?;
+    let counts: serde_json::Map<String, serde_json::Value> = counts.into_iter().map(|(k, v)| (k, json!(v))).collect();
+    let (suspicious, lecturer_open): (i64, i64) = if staff {
+        sqlx::query_as(
+            "SELECT COUNT(*) FILTER (WHERE spam_score >= $1 AND NOT spam_reviewed AND status != 'spam'),
+                    COUNT(*) FILTER (WHERE reporter_type = 'dosen' AND status IN ('open', 'in_progress', 'pending'))
+             FROM tickets",
+        )
+        .bind(spam::THRESHOLD)
+        .fetch_one(&state.db)
         .await?
     } else {
-        sqlx::query_as::<_, TicketSummary>(
-            "SELECT id, ticket_number, title, category_id, ticket_type, urgency, approval_status,
-                    priority, status, requester_name, reporter_type, resolution_due_at, resolved_at,
-                    sla_paused_at, created_at
-             FROM tickets
-             WHERE requester_user_id = $1
-             ORDER BY id DESC LIMIT 100",
-        )
-        .bind(user.id)
-        .fetch_all(&state.db)
-        .await?
+        (0, 0)
     };
 
     let now = Utc::now();
-    let out = rows
+    let rows: Vec<serde_json::Value> = rows
         .into_iter()
         .map(|t| {
             let sla = sla_state(t.resolution_due_at, t.resolved_at, t.sla_paused_at, now);
@@ -309,7 +357,15 @@ pub async fn list_tickets(
         })
         .collect();
 
-    Ok(Json(out))
+    Ok(Json(json!({
+        "rows": rows,
+        "total": total,
+        "page": page,
+        "per_page": PER_PAGE,
+        "counts": counts,
+        "suspicious": suspicious,
+        "lecturer_open": lecturer_open,
+    })))
 }
 
 async fn authorize_ticket(db: &PgPool, number: &str, user: &AuthUser) -> Result<(i64, Option<i64>), AppError> {
@@ -563,6 +619,21 @@ pub async fn reply_ticket(
                 state.config.frontend_url.trim_end_matches('/')
             ),
         );
+    }
+
+    if sender_type == "requester" {
+        let title: String = sqlx::query_scalar("SELECT title FROM tickets WHERE id = $1")
+            .bind(ticket_id)
+            .fetch_one(&state.db)
+            .await?;
+        for to in notifier::assignee_or_staff_emails(&state.db, ticket_id).await {
+            notifier::send_async(
+                state.config.clone(),
+                to,
+                format!("[Balasan Pelapor] {} - {}", number, title),
+                format!("Pelapor ({}) membalas tiket {}.\n\nIT Helpdesk UPITRA", user.full_name, number),
+            );
+        }
     }
 
     log_ticket_event(

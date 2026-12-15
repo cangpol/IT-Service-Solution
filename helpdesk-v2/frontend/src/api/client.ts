@@ -135,14 +135,60 @@ export interface Problem {
 }
 
 export interface KpiReport {
-  days: number
+  from: string
+  to: string
   total: number
   resolved: number
+  closed: number
   active_backlog: number
   active_breached: number
   mtta_hours: number | null
   mttr_hours: number | null
+  sla_response: number | null
+  sla_resolution: number | null
+  reopen_count: number
+  reopen_rate: number | null
   csat_avg: number | null
+  csat_count: number
+  kb_helpful_rate: number | null
+  kb_votes: number
+  technicians: Array<{ name: string; active: number; resolved: number; sla_met: number; mttr_hours: number | null }>
+  by_status: CountRow[]
+  by_category: CountRow[]
+  by_location: CountRow[]
+  by_asset: CountRow[]
+  by_type: CountRow[]
+  by_reporter: CountRow[]
+  by_priority: CountRow[]
+}
+
+export interface CountRow {
+  label: string
+  total: number
+}
+
+export interface TicketList {
+  rows: Array<{ ticket: Ticket & { suspicious: boolean }; sla: string }>
+  total: number
+  page: number
+  per_page: number
+  counts: Record<string, number>
+  suspicious: number
+  lecturer_open: number
+}
+
+export const SLA_LABELS: Record<string, string> = {
+  ok: 'Sesuai target',
+  at_risk: 'Hampir lewat',
+  breached: 'Melewati SLA',
+  met: 'Terpenuhi',
+  paused: 'Dijeda',
+  none: '-',
+}
+
+export const TYPE_LABELS: Record<string, string> = {
+  incident: 'Insiden / Gangguan',
+  service_request: 'Permintaan Layanan',
 }
 
 export interface LaptopRequest {

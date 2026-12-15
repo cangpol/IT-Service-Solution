@@ -108,3 +108,12 @@ th { font-size: 12px; text-transform: uppercase; color: var(--muted); }
 .stat-btn:hover { border-color: var(--blue); }
 .verify-ok { border-left: 6px solid #059669; }
 .verify-bad { border-left: 6px solid #dc2626; }
+
+/* Grafik batang laporan & pratinjau lampiran */
+.barrow { display: grid; grid-template-columns: minmax(120px, 40%) 1fr auto; gap: 10px; align-items: center; font-size: 13px; padding: 3px 0; }
+.barrow progress { width: 100%; }
+.thumbs { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.thumbs figure { margin: 0; max-width: 140px; overflow-wrap: anywhere; }
+.thumbs img { width: 140px; height: 100px; object-fit: cover; border: 1px solid var(--border); border-radius: 6px; }
+input[type="number"], input[type="date"] { padding: 7px 9px; border: 1px solid #d1d5db; border-radius: 6px; font: inherit; }
+button:disabled { opacity: 0.5; cursor: default; }

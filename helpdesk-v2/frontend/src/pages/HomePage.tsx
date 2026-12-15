@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { apiFetch, HomeData } from '../api/client'
+import Announcements from '../components/Announcements'
 
 export default function HomePage() {
   const { data } = useQuery<HomeData>({
@@ -10,12 +11,7 @@ export default function HomePage() {
 
   return (
     <div>
-      {data?.announcements?.map((ann) => (
-        <div key={ann.id} className={`alert ${ann.severity === 'critical' ? 'error' : ''}`} role="status">
-          <b>{ann.title}</b>
-          <div className="small">{ann.message}</div>
-        </div>
-      ))}
+      <Announcements items={data?.announcements} />
 
       <div className="card" style={{ background: 'linear-gradient(135deg, #0a2a66, #1d4ed8)', color: '#fff' }}>
         <span className="small" style={{ opacity: 0.85 }}>Layanan IT Kampus UPITRA</span>
@@ -41,6 +37,10 @@ export default function HomePage() {
         <Link to="/mahasiswa/login" className="card">
           <h3>Portal Mahasiswa</h3>
           <p className="small muted">Masuk atau daftar dengan email kampus untuk melihat riwayat semua tiket.</p>
+        </Link>
+        <Link to="/dosen/login" className="card">
+          <h3>Portal Dosen</h3>
+          <p className="small muted">Masuk untuk melapor kendala ruang kelas dan memantau tiket Anda.</p>
         </Link>
       </div>
 

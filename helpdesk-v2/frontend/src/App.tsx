@@ -19,11 +19,11 @@ import {
   LetterSettingsPage,
   VerifyLetterPage,
 } from './pages/LaptopPages'
+import AdminAssetsPage from './pages/AdminAssetsPage'
+import AdminCatalogPage from './pages/AdminCatalogPage'
 import AdminKbPage from './pages/AdminKbPage'
 import {
   AccountPage,
-  AdminAssetsPage,
-  AdminCatalogPage,
   AdminSecurityPage,
   AdminUsersPage,
 } from './pages/AdminPages'
@@ -64,6 +64,9 @@ export default function App() {
           <Route path="/kb" element={<KbPage />} />
           <Route path="/login" element={<LoginPage title="Masuk Staf & Pengguna" />} />
           <Route path="/mahasiswa/login" element={<LoginPage title="Portal Mahasiswa" />} />
+          <Route path="/dosen/login" element={<LoginPage title="Portal Dosen" />} />
+          <Route path="/dosen" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/mahasiswa" element={<Navigate to="/dashboard" replace />} />
           <Route path="/mahasiswa/register" element={<RegisterMahasiswaPage />} />
           <Route path="/verifikasi-email" element={<VerifyEmailPage />} />
           <Route path="/dashboard" element={<RequireAuth><DashboardPage /></RequireAuth>} />
