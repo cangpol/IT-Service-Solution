@@ -561,7 +561,7 @@ pub async fn create_user(
     require_admin(&user)?;
     check_assignable_role(&user, &payload.role)?;
     let email = payload.email.trim().to_lowercase();
-    let temp_pw = format!("{}#7a", crate::services::ticket::new_tracking_token());
+    let temp_pw = new_temp_password();
     let pw_hash = crate::services::auth::hash_password(&temp_pw)?;
     let uname = email.split('@').next().unwrap_or("user").to_string();
 
@@ -589,6 +589,165 @@ pub async fn create_user(
     Ok(Json(json!({ "ok": true, "temp_password": temp_pw })))
 }
 
+fn new_temp_password() -> String {
+    format!("{}#7a", crate::services::ticket::new_tracking_token())
+}
+
+/// Akun target yang boleh dikelola: bukan akun sendiri, dan Admin/Superadmin hanya oleh Superadmin.
+/// Mengembalikan email dan peran saat ini.
+async fn manageable_user(db: &sqlx::PgPool, actor: &AuthUser, id: i64) -> Result<(String, String), AppError> {
+    require_admin(actor)?;
+    if id == actor.id {
+        return Err(AppError::BadRequest("Tindakan ini tidak dapat dilakukan pada akun Anda sendiri.".to_string()));
+    }
+    let (email, role): (String, String) = sqlx::query_as("SELECT email, role FROM users WHERE id = $1")
+        .bind(id)
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Akun tidak ditemukan.".to_string()))?;
+    if ELEVATED_ROLES.contains(&role.as_str()) && !actor.is_superadmin() {
+        return Err(AppError::Forbidden("Akun Admin/Superadmin hanya dapat diubah oleh Superadmin.".to_string()));
+    }
+    Ok((email, role))
+}
+
+async fn audit(db: &sqlx::PgPool, user: &AuthUser, action: &str, target: &str) {
+    let _ = sqlx::query("INSERT INTO audit_logs (actor_id, actor_name, action, target) VALUES ($1, $2, $3, $4)")
+        .bind(user.id)
+        .bind(&user.full_name)
+        .bind(action)
+        .bind(target)
+        .execute(db)
+        .await;
+}
+
+pub async fn reset_user_password(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<i64>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let (email, _) = manageable_user(&state.db, &user, id).await?;
+    let temp_pw = new_temp_password();
+    let pw_hash = crate::services::auth::hash_password(&temp_pw)?;
+
+    let mut tx = state.db.begin().await?;
+    sqlx::query("UPDATE users SET password_hash = $1, force_password_reset = TRUE, updated_at = NOW() WHERE id = $2")
+        .bind(pw_hash)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM sessions WHERE user_id = $1").bind(id).execute(&mut *tx).await?;
+    tx.commit().await?;
+
+    audit(&state.db, &user, "user.reset_password", &email).await;
+    Ok(Json(json!({ "ok": true, "temp_password": temp_pw })))
+}
+
+/// Tiket dan permintaan laptop tetap tersimpan (nama/email sudah disalin); hanya tautan akun dilepas.
+pub async fn delete_user(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<i64>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let (email, _) = manageable_user(&state.db, &user, id).await?;
+
+    let mut tx = state.db.begin().await?;
+    sqlx::query("DELETE FROM users WHERE id = $1").bind(id).execute(&mut *tx).await?;
+    let supers: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE role = 'superadmin' AND is_active = TRUE")
+        .fetch_one(&mut *tx)
+        .await?;
+    if supers < 1 {
+        tx.rollback().await?;
+        return Err(AppError::BadRequest("Harus tersisa minimal satu Superadmin aktif.".to_string()));
+    }
+    tx.commit().await?;
+
+    audit(&state.db, &user, "user.delete", &email).await;
+    Ok(Json(json!({ "ok": true })))
+}
+
+// ---- Admin Artikel Bantuan (KB) ----
+
+#[derive(Serialize, FromRow)]
+pub struct KbAdminRow {
+    pub id: i64,
+    pub title: String,
+    pub category: String,
+    pub excerpt: String,
+    pub body: String,
+    pub is_published: bool,
+}
+
+pub async fn list_kb(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<KbAdminRow>>, AppError> {
+    require_admin(&user)?;
+    let rows = sqlx::query_as::<_, KbAdminRow>(
+        "SELECT id, title, category, excerpt, body, is_published FROM kb_articles ORDER BY id DESC",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(rows))
+}
+
+#[derive(Deserialize)]
+pub struct SaveKbPayload {
+    pub id: Option<i64>,
+    pub title: String,
+    pub category: String,
+    pub excerpt: String,
+    pub body: String,
+    pub is_published: bool,
+}
+
+pub async fn save_kb(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(p): Json<SaveKbPayload>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(&user)?;
+    for (label, value, max) in [("Judul", &p.title, 200), ("Kategori", &p.category, 100), ("Ringkasan", &p.excerpt, 300), ("Isi", &p.body, 20000)] {
+        let len = value.trim().chars().count();
+        if len == 0 || len > max {
+            return Err(AppError::BadRequest(format!("{label} wajib diisi (maks. {max} karakter).")));
+        }
+    }
+
+    let sql = match p.id {
+        Some(_) => "UPDATE kb_articles SET title = $1, category = $2, excerpt = $3, body = $4, is_published = $5, updated_at = NOW() WHERE id = $6 RETURNING id",
+        None => "INSERT INTO kb_articles (title, category, excerpt, body, is_published) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+    };
+    let mut query = sqlx::query_scalar::<_, i64>(sql)
+        .bind(p.title.trim())
+        .bind(p.category.trim())
+        .bind(p.excerpt.trim())
+        .bind(p.body.trim())
+        .bind(p.is_published);
+    if let Some(id) = p.id {
+        query = query.bind(id);
+    }
+    let id = query
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Artikel tidak ditemukan.".to_string()))?;
+
+    audit(&state.db, &user, if p.id.is_some() { "kb.update" } else { "kb.create" }, p.title.trim()).await;
+    Ok(Json(json!({ "ok": true, "id": id })))
+}
+
+pub async fn delete_kb(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<i64>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(&user)?;
+    let title: String = sqlx::query_scalar("DELETE FROM kb_articles WHERE id = $1 RETURNING title")
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Artikel tidak ditemukan.".to_string()))?;
+    audit(&state.db, &user, "kb.delete", &title).await;
+    Ok(Json(json!({ "ok": true })))
+}
+
 /// Admin biasa hanya boleh memberi peran di bawah Admin; Superadmin boleh semua peran.
 fn check_assignable_role(actor: &AuthUser, role: &str) -> Result<(), AppError> {
     if !ROLES.contains(&role) {
@@ -614,18 +773,7 @@ pub async fn update_user(
     Path(id): Path<i64>,
     Json(payload): Json<UpdateUserPayload>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    require_admin(&user)?;
-    if id == user.id {
-        return Err(AppError::BadRequest("Anda tidak dapat mengubah peran atau menonaktifkan akun Anda sendiri.".to_string()));
-    }
-    let (email, current_role): (String, String) = sqlx::query_as("SELECT email, role FROM users WHERE id = $1")
-        .bind(id)
-        .fetch_optional(&state.db)
-        .await?
-        .ok_or_else(|| AppError::NotFound("Akun tidak ditemukan.".to_string()))?;
-    if ELEVATED_ROLES.contains(&current_role.as_str()) && !user.is_superadmin() {
-        return Err(AppError::Forbidden("Akun Admin/Superadmin hanya dapat diubah oleh Superadmin.".to_string()));
-    }
+    let (email, _) = manageable_user(&state.db, &user, id).await?;
     check_assignable_role(&user, &payload.role)?;
 
     let mut tx = state.db.begin().await?;

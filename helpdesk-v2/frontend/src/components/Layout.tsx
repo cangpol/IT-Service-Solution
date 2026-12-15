@@ -42,6 +42,7 @@ export default function Layout() {
                     <NavLink to="/admin/laptop">Permintaan Laptop</NavLink>
                     {isSuperadmin && <NavLink to="/admin/letter-settings">Penandatangan Surat</NavLink>}
                     <NavLink to="/admin/catalog">Katalog &amp; SLA</NavLink>
+                    <NavLink to="/admin/kb">Artikel Bantuan</NavLink>
                     <NavLink to="/admin/assets">Aset IT</NavLink>
                     <NavLink to="/admin/users">Pengguna</NavLink>
                     <NavLink to="/admin/security">Audit</NavLink>

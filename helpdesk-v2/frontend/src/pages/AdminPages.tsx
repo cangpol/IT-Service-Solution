@@ -186,7 +186,7 @@ export function AdminUsersPage() {
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<Role>('technician')
-  const [tempPw, setTempPw] = useState('')
+  const [tempPw, setTempPw] = useState<{ email: string; password: string } | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
@@ -202,7 +202,7 @@ export function AdminUsersPage() {
         method: 'POST',
         body: JSON.stringify({ full_name: fullName, email, role }),
       })
-      setTempPw(res.temp_password)
+      setTempPw({ email, password: res.temp_password })
       setFullName('')
       setEmail('')
       await qc.invalidateQueries({ queryKey: ['admin-users'] })
@@ -223,16 +223,42 @@ export function AdminUsersPage() {
     await qc.invalidateQueries({ queryKey: ['admin-users'] })
   }
 
+  const resetPassword = async (u: User) => {
+    if (!window.confirm(`Reset password ${u.email}? Semua sesinya akan diakhiri.`)) return
+    setError('')
+    setNotice('')
+    setTempPw(null)
+    try {
+      const res = await apiFetch<{ temp_password: string }>(`/api/admin/users/${u.id}/reset`, { method: 'POST' })
+      setTempPw({ email: u.email, password: res.temp_password })
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }
+
+  const deleteUser = async (u: User) => {
+    if (!window.confirm(`Hapus permanen akun ${u.email}? Tiketnya tetap tersimpan. Tindakan ini tidak dapat dibatalkan.`)) return
+    setError('')
+    setNotice('')
+    try {
+      await apiFetch(`/api/admin/users/${u.id}`, { method: 'DELETE' })
+      setNotice(`Akun ${u.email} dihapus.`)
+    } catch (err) {
+      setError((err as Error).message)
+    }
+    await qc.invalidateQueries({ queryKey: ['admin-users'] })
+  }
+
   return (
     <div>
       <h1>Manajemen Pengguna</h1>
-      {tempPw && <div className="alert success">Akun dibuat. Password sementara (tampil sekali): <b className="mono">{tempPw}</b></div>}
+      {tempPw && <div className="alert success">Password sementara untuk {tempPw.email} (tampil sekali): <b className="mono">{tempPw.password}</b></div>}
       {notice && <div className="alert success">{notice}</div>}
       {error && <div className="alert error">{error}</div>}
       <div className="split">
         <div className="card">
           <table>
-            <thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th>Status</th></tr></thead>
+            <thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th>Status</th><th>Aksi</th></tr></thead>
             <tbody>
               {users?.map((u) => {
                 const locked = u.id === me?.id || (!isSuperadmin && elevated.includes(u.role))
@@ -252,6 +278,14 @@ export function AdminUsersPage() {
                     <td>
                       {locked ? (u.is_active ? 'Aktif' : 'Nonaktif') : (
                         <label className="small"><input type="checkbox" checked={u.is_active} onChange={(e) => updateUser(u, u.role, e.target.checked)} /> Aktif</label>
+                      )}
+                    </td>
+                    <td>
+                      {!locked && (
+                        <div className="row">
+                          <button className="btn sm ghost" onClick={() => resetPassword(u)}>Reset password</button>
+                          <button className="btn sm ghost" onClick={() => deleteUser(u)}>Hapus</button>
+                        </div>
                       )}
                     </td>
                   </tr>

@@ -19,6 +19,7 @@ import {
   LetterSettingsPage,
   VerifyLetterPage,
 } from './pages/LaptopPages'
+import AdminKbPage from './pages/AdminKbPage'
 import {
   AccountPage,
   AdminAssetsPage,
@@ -71,6 +72,7 @@ export default function App() {
           <Route path="/reports" element={<RequireStaff><ReportsPage /></RequireStaff>} />
           <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
           <Route path="/admin/catalog" element={<RequireRole allow="admin"><AdminCatalogPage /></RequireRole>} />
+          <Route path="/admin/kb" element={<RequireRole allow="admin"><AdminKbPage /></RequireRole>} />
           <Route path="/admin/assets" element={<RequireRole allow="admin"><AdminAssetsPage /></RequireRole>} />
           <Route path="/admin/users" element={<RequireRole allow="admin"><AdminUsersPage /></RequireRole>} />
           <Route path="/admin/security" element={<RequireRole allow="admin"><AdminSecurityPage /></RequireRole>} />

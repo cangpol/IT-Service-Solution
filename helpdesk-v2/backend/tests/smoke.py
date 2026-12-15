@@ -92,4 +92,34 @@ assert expect("lampiran tamu", anon("POST", "/api/track/attachments", raw=body, 
 
 expect("judul terlalu panjang -> 400", anon("POST", "/api/submit", dict(guest, title="x" * 400)), 400)
 expect("daftar mandiri tanpa SMTP ditolak", anon("POST", "/api/mahasiswa/register", {"full_name": "Mhs Uji", "identifier": "12345", "department": "TI", "email": "mhs@student.upitra.ac.id", "password": "PasswordBaru123"}), 400)
+# Artikel bantuan
+article = {"title": "Cara pakai VPN", "category": "Jaringan", "excerpt": "Ringkas", "body": "Langkah VPN", "is_published": False}
+expect("teknisi tidak bisa kelola artikel", tech("POST", "/api/admin/kb", article), 403)
+expect("artikel kosong ditolak", admin("POST", "/api/admin/kb", dict(article, title="  ")), 400)
+kb = expect("buat artikel draf", admin("POST", "/api/admin/kb", article), 200)["id"]
+expect("draf tidak tampil publik", anon("GET", f"/api/kb/{kb}"), 404)
+expect("terbitkan artikel", admin("POST", "/api/admin/kb", dict(article, id=kb, is_published=True)), 200)
+expect("artikel tampil publik", anon("GET", f"/api/kb/{kb}"), 200)
+expect("hapus artikel", admin("DELETE", f"/api/admin/kb/{kb}"), 200)
+expect("ubah artikel terhapus", admin("POST", "/api/admin/kb", dict(article, id=kb)), 404)
+
+# Reset password & hapus pengguna
+users = expect("daftar pengguna", admin("GET", "/api/admin/users"), 200)
+ids = {u["email"]: u["id"] for u in users}
+boss = ids["admin@upitra.ac.id"]
+expect("mahasiswa tidak bisa reset", alice("POST", f"/api/admin/users/{ids['bob@upitra.ac.id']}/reset"), 403)
+expect("tidak bisa reset diri sendiri", admin("POST", f"/api/admin/users/{boss}/reset"), 400)
+expect("tidak bisa hapus diri sendiri", admin("DELETE", f"/api/admin/users/{boss}"), 400)
+manager = make_user("manager@upitra.ac.id", "admin")
+expect("admin biasa tidak bisa reset superadmin", manager("POST", f"/api/admin/users/{boss}/reset"), 403)
+expect("admin biasa tidak bisa hapus superadmin", manager("DELETE", f"/api/admin/users/{boss}"), 403)
+temp = expect("reset password alice", manager("POST", f"/api/admin/users/{ids['alice@upitra.ac.id']}/reset"), 200)["temp_password"]
+expect("sesi lama alice berakhir", alice("GET", "/api/tickets"), 401)
+expect("password lama ditolak", alice("POST", "/api/auth/login", {"email": "alice@upitra.ac.id", "password": "PasswordBaru123"}), 401)
+expect("password sementara diterima", alice("POST", "/api/auth/login", {"email": "alice@upitra.ac.id", "password": temp}), 200)
+expect("wajib ganti lagi", alice("GET", "/api/tickets"), 403)
+expect("hapus alice", manager("DELETE", f"/api/admin/users/{ids['alice@upitra.ac.id']}"), 200)
+expect("sesi alice berakhir", alice("GET", "/api/auth/me"), 401)
+kept = expect("tiket alice tetap ada", tech("GET", f"/api/tickets/{number}"), 200)["ticket"]
+assert kept["requester_user_id"] is None and kept["requester_name"] == "alice", kept
 print("SEMUA LULUS")
