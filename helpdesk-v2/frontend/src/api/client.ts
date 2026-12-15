@@ -1,0 +1,272 @@
+export type Role = 'superadmin' | 'admin' | 'technician' | 'lecturer' | 'user'
+
+export const ROLE_LABELS: Record<Role, string> = {
+  superadmin: 'Superadmin',
+  admin: 'Admin',
+  technician: 'Teknisi',
+  lecturer: 'Dosen/Tendik',
+  user: 'Mahasiswa',
+}
+
+export interface User {
+  id: number
+  username: string
+  email: string
+  full_name: string
+  identifier?: string | null
+  department?: string | null
+  phone?: string | null
+  role: Role
+  is_active: boolean
+  force_password_reset: boolean
+}
+
+export interface Announcement {
+  id: number
+  title: string
+  message: string
+  severity: 'info' | 'warning' | 'critical'
+  created_at: string
+}
+
+export interface KbArticle {
+  id: number
+  title: string
+  category: string
+  excerpt: string
+  body?: string
+  views: number
+  helpful_yes: number
+  helpful_no: number
+  updated_at?: string
+}
+
+export interface Category {
+  id: number
+  name: string
+  description?: string | null
+}
+
+export interface AssetOption {
+  id: number
+  asset_tag: string
+  name: string
+  location: string
+}
+
+export interface HomeData {
+  announcements: Announcement[]
+  articles: KbArticle[]
+  categories: Category[]
+  assets: AssetOption[]
+}
+
+export interface Ticket {
+  id: number
+  ticket_number: string
+  title: string
+  description?: string
+  category_id: number
+  problem_id?: number | null
+  ticket_type: 'incident' | 'service_request'
+  urgency: string
+  approval_status: string
+  approved_by?: string | null
+  priority: string
+  status: string
+  requester_user_id?: number | null
+  requester_name: string
+  requester_email?: string
+  reporter_type: string
+  location?: string | null
+  asset_id?: number | null
+  assigned_to?: number | null
+  response_due_at?: string | null
+  resolution_due_at?: string | null
+  sla_paused_at?: string | null
+  sla_paused_seconds?: number
+  first_response_at?: string | null
+  resolved_at?: string | null
+  closed_at?: string | null
+  created_at: string
+}
+
+export interface TicketBundle {
+  ticket: Ticket
+  messages: Array<{
+    id: number
+    sender_name: string
+    sender_type: string
+    body: string
+    is_internal: boolean
+    created_at: string
+  }>
+  events: Array<{
+    id: number
+    actor_name: string
+    event: string
+    detail?: string | null
+    created_at: string
+  }>
+  attachments: Array<{
+    id: number
+    original_name: string
+    mime: string
+    size: number
+  }>
+  feedback?: { rating: number; comment?: string | null } | null
+  sla: string
+  transitions: string[]
+  problem?: { id: number; problem_number: string; title: string; workaround?: string | null } | null
+  asset?: { id: number; asset_tag: string; name: string; location: string } | null
+  staff_list?: Array<{ id: number; full_name: string }>
+  problems_list?: Array<{ id: number; problem_number: string; title: string }>
+}
+
+export interface Problem {
+  id: number
+  problem_number: string
+  title: string
+  status: string
+  root_cause?: string | null
+  workaround?: string | null
+  permanent_fix?: string | null
+  created_at: string
+}
+
+export interface KpiReport {
+  days: number
+  total: number
+  resolved: number
+  active_backlog: number
+  active_breached: number
+  mtta_hours: number | null
+  mttr_hours: number | null
+  csat_avg: number | null
+}
+
+export interface LaptopRequest {
+  id: number
+  request_number: string
+  user_id?: number | null
+  requester_name: string
+  requester_email: string
+  requester_identifier?: string | null
+  department: string
+  staff_type: string
+  usage_type: string
+  reason: string
+  current_device?: string | null
+  needed_by?: string | null
+  status: 'submitted' | 'verified' | 'approved' | 'rejected' | 'cancelled'
+  spec_tier?: string | null
+  spec_cpu?: string | null
+  spec_ram?: string | null
+  spec_storage?: string | null
+  spec_display?: string | null
+  spec_gpu?: string | null
+  spec_os?: string | null
+  spec_other?: string | null
+  spec_budget?: number | null
+  admin_note?: string | null
+  reviewed_by_name?: string | null
+  verified_at?: string | null
+  decided_at?: string | null
+  letter_number?: string | null
+  verify_code?: string | null
+  signer_name?: string | null
+  created_at: string
+}
+
+export interface SpecTier {
+  key: string
+  label: string
+  cpu: string
+  ram: string
+  storage: string
+  display: string
+  gpu: string
+  os: string
+  other: string
+}
+
+export interface LaptopMeta {
+  statuses: Array<{ key: string; label: string }>
+  staff_types: Array<{ key: string; label: string }>
+  usage_types: Array<{ key: string; label: string }>
+  spec_tiers: SpecTier[]
+}
+
+export const LAPTOP_STATUS_LABELS: Record<string, string> = {
+  submitted: 'Diajukan',
+  verified: 'Spesifikasi diverifikasi',
+  approved: 'Disetujui',
+  rejected: 'Ditolak',
+  cancelled: 'Dibatalkan',
+}
+
+export function labelOf(list: Array<{ key: string; label: string }> | undefined, key: string): string {
+  return list?.find((x) => x.key === key)?.label ?? key
+}
+
+/** Lampiran untuk pelapor tanpa login; nomor & kode harus ditambahkan sebelum file. */
+export function uploadByToken(ticketNumber: string, token: string, files: File[]) {
+  const form = new FormData()
+  form.append('ticket_number', ticketNumber)
+  form.append('token', token)
+  files.forEach((f) => form.append('files', f))
+  return apiUpload('/api/track/attachments', form)
+}
+
+/** Unggah multipart (FormData): jangan set Content-Type agar browser mengisi boundary. */
+export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  const res = await fetch(path, { method: 'POST', credentials: 'include', body: form })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.error || `Request gagal (${res.status})`)
+  }
+  return data as T
+}
+
+export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init?.headers ?? {}),
+    },
+    ...init,
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.error || `Request gagal (${res.status})`)
+  }
+  return data as T
+}
+
+export const STATUS_LABELS: Record<string, string> = {
+  open: 'Sedang diproses',
+  in_progress: 'Sedang ditangani',
+  pending: 'Menunggu pelapor/vendor',
+  resolved: 'Sudah diperbaiki',
+  closed: 'Tiket selesai',
+  spam: 'Ditolak (spam)',
+}
+
+export const PRIORITY_LABELS: Record<string, string> = {
+  low: 'Rendah',
+  medium: 'Sedang',
+  high: 'Tinggi',
+  critical: 'Kritis',
+}
+
+export function fmtDate(iso?: string | null): string {
+  if (!iso) return '-'
+  return new Date(iso).toLocaleString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}

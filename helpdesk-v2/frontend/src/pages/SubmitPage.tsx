@@ -1,0 +1,209 @@
+import { FormEvent, useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { apiFetch, HomeData, KbArticle, uploadByToken } from '../api/client'
+import AttachmentInput from '../components/AttachmentInput'
+import { useAuth } from '../context/AuthContext'
+
+export default function SubmitPage() {
+  const { user } = useAuth()
+  const { data: home } = useQuery<HomeData>({
+    queryKey: ['home'],
+    queryFn: () => apiFetch<HomeData>('/api/home'),
+  })
+
+  const [formAt] = useState(() => Math.floor(Date.now() / 1000))
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [categoryId, setCategoryId] = useState('')
+  const [ticketType, setTicketType] = useState('incident')
+  const [urgency, setUrgency] = useState('medium')
+  const [assetId, setAssetId] = useState('')
+  const [location, setLocation] = useState('')
+  const [reqName, setReqName] = useState('')
+  const [reqEmail, setReqEmail] = useState('')
+  const [reqIdent, setReqIdent] = useState('')
+  const [reqPhone, setReqPhone] = useState('')
+  const [privacyConsent, setPrivacyConsent] = useState(false)
+  const [suggestions, setSuggestions] = useState<KbArticle[]>([])
+  const [error, setError] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const [uploadError, setUploadError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [created, setCreated] = useState<{ ticket_number: string; token: string } | null>(null)
+
+  useEffect(() => {
+    if (title.trim().length < 3) {
+      setSuggestions([])
+      return
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const res = await apiFetch<KbArticle[]>(`/api/kb/suggest?q=${encodeURIComponent(title.trim())}`)
+        setSuggestions(res)
+      } catch {
+        setSuggestions([])
+      }
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [title])
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setSubmitting(true)
+    try {
+      const result = await apiFetch<{ ticket_number: string; token: string }>('/api/submit', {
+        method: 'POST',
+        body: JSON.stringify({
+          title,
+          description,
+          category_id: Number(categoryId),
+          ticket_type: ticketType,
+          urgency,
+          asset_id: assetId ? Number(assetId) : null,
+          location: location || null,
+          requester_name: user ? null : reqName,
+          requester_email: user ? null : reqEmail,
+          requester_identifier: reqIdent || null,
+          requester_phone: reqPhone || null,
+          privacy_consent: privacyConsent,
+          filled_seconds: Math.floor(Date.now() / 1000) - formAt,
+        }),
+      })
+      if (files.length > 0) {
+        // Tiket sudah tersimpan: kegagalan lampiran tidak boleh menyembunyikan kode lacak.
+        try {
+          await uploadByToken(result.ticket_number, result.token, files)
+        } catch (err) {
+          setUploadError(err instanceof Error ? err.message : 'Lampiran gagal diunggah')
+        }
+      }
+      setCreated(result)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengirim tiket')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (created) {
+    return (
+      <div className="narrow card">
+        <h1>Tiket Anda sudah kami terima</h1>
+        <div className="alert success">
+          <div>Nomor Tiket: <b className="mono">{created.ticket_number}</b></div>
+          <div>Kode Lacak (rahasia): <b className="mono">{created.token}</b></div>
+        </div>
+        {uploadError && <div className="alert error">Lampiran tidak tersimpan: {uploadError} Coba lagi lewat Lacak Tiket.</div>}
+        <p className="small muted">Simpan kode lacak ini sekarang. Kode hanya ditampilkan sekali dan diperlukan untuk memantau tiket tanpa login.</p>
+        <Link to="/track" className="btn">Lacak Tiket Sekarang</Link>
+      </div>
+    )
+  }
+
+  return (
+    <div className="split">
+      <div className="card">
+        <h1>Buat Tiket Pengaduan</h1>
+        {error && <div className="alert error">{error}</div>}
+        {user && <div className="alert">Dikirim sebagai <b>{user.full_name}</b> ({user.email}).</div>}
+        <form onSubmit={handleSubmit}>
+          {!user && (
+            <div className="grid g2">
+              <div className="field">
+                <label>Nama lengkap *</label>
+                <input type="text" required minLength={3} value={reqName} onChange={(e) => setReqName(e.target.value)} />
+              </div>
+              <div className="field">
+                <label>Email *</label>
+                <input type="email" required value={reqEmail} onChange={(e) => setReqEmail(e.target.value)} />
+              </div>
+            </div>
+          )}
+          <div className="grid g2">
+            <div className="field">
+              <label>NIM / NIP</label>
+              <input type="text" value={reqIdent} onChange={(e) => setReqIdent(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>No. Telepon / WhatsApp</label>
+              <input type="tel" value={reqPhone} onChange={(e) => setReqPhone(e.target.value)} />
+            </div>
+          </div>
+          <div className="grid g2">
+            <div className="field">
+              <label>Kategori *</label>
+              <select required value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                <option value="">Pilih kategori…</option>
+                {home?.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+            <div className="field">
+              <label>Lokasi</label>
+              <input type="text" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Gedung / Ruang" />
+            </div>
+          </div>
+          {home?.assets && home.assets.length > 0 && (
+            <div className="field">
+              <label>Perangkat / Aset IT (opsional)</label>
+              <select value={assetId} onChange={(e) => setAssetId(e.target.value)}>
+                <option value="">— tidak spesifik —</option>
+                {home.assets.map((a) => (
+                  <option key={a.id} value={a.id}>[{a.asset_tag}] {a.name} — {a.location}</option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className="grid g2">
+            <div className="field">
+              <label>Jenis Laporan</label>
+              <select value={ticketType} onChange={(e) => setTicketType(e.target.value)}>
+                <option value="incident">Insiden / Gangguan</option>
+                <option value="service_request">Permintaan Layanan</option>
+              </select>
+            </div>
+            <div className="field">
+              <label>Tingkat Urgensi</label>
+              <select value={urgency} onChange={(e) => setUrgency(e.target.value)}>
+                <option value="low">Rendah</option>
+                <option value="medium">Sedang</option>
+                <option value="high">Tinggi</option>
+              </select>
+            </div>
+          </div>
+          <div className="field">
+            <label>Judul masalah *</label>
+            <input type="text" required minLength={5} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Contoh: Wifi lemot di Gedung A" />
+            {suggestions.length > 0 && (
+              <div className="small muted" style={{ marginTop: 6 }}>
+                Panduan terkait:{' '}
+                {suggestions.map((s, i) => (
+                  <span key={s.id}>{i > 0 && ' · '}<Link to={`/kb?id=${s.id}`}>{s.title}</Link></span>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="field">
+            <label>Uraian masalah *</label>
+            <textarea required minLength={10} value={description} onChange={(e) => setDescription(e.target.value)} />
+          </div>
+          <AttachmentInput onChange={setFiles} />
+          <div className="field">
+            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontWeight: 400 }}>
+              <input type="checkbox" checked={privacyConsent} onChange={(e) => setPrivacyConsent(e.target.checked)} required style={{ width: 'auto', marginTop: 3 }} />
+              <span>Saya menyetujui data pribadi saya diproses oleh Biro IT UPITRA untuk penanganan tiket sesuai ketentuan UU Pelindungan Data Pribadi.</span>
+            </label>
+          </div>
+          <button className="btn" disabled={submitting}>{submitting ? 'Mengirim...' : 'Kirim Tiket'}</button>
+        </form>
+      </div>
+      <aside className="card">
+        <h3>Panduan Populer</h3>
+        {home?.articles.map((a) => (
+          <p key={a.id} className="small"><Link to={`/kb?id=${a.id}`}>{a.title}</Link></p>
+        ))}
+      </aside>
+    </div>
+  )
+}

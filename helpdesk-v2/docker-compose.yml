@@ -1,0 +1,59 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: helpdesk_upitra
+      POSTGRES_USER: helpdesk_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?wajib diisi}
+      TZ: Asia/Jakarta
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U helpdesk_user -d helpdesk_upitra"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://helpdesk_user:${POSTGRES_PASSWORD:?wajib diisi}@postgres:5432/helpdesk_upitra
+      BIND_ADDR: 0.0.0.0:8080
+      UPLOAD_DIR: /app/uploads
+      CAMPUS_EMAIL_DOMAINS: upitra.ac.id,student.upitra.ac.id
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
+      M365_TENANT_ID: ${M365_TENANT_ID:-}
+      M365_CLIENT_ID: ${M365_CLIENT_ID:-}
+      M365_CLIENT_SECRET: ${M365_CLIENT_SECRET:-}
+      M365_REDIRECT_URI: ${M365_REDIRECT_URI:-http://localhost/api/auth/sso/office365/callback}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-IT Helpdesk UPITRA <helpdesk@upitra.ac.id>}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@upitra.ac.id}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      RUST_LOG: info
+    volumes:
+      - uploads:/app/uploads
+
+  frontend:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+    volumes:
+      - ./frontend/dist:/usr/share/nginx/html:ro
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+volumes:
+  pgdata:
+  uploads:

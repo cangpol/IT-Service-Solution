@@ -1,0 +1,10 @@
+# Rust
+/backend/target/
+/backend/.env
+/backend/uploads/*
+!/backend/uploads/.gitkeep
+
+# React / Node
+/frontend/node_modules/
+/frontend/dist/
+/frontend/.env

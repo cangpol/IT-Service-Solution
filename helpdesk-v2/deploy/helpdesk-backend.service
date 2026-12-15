@@ -1,0 +1,16 @@
+[Unit]
+Description=IT Helpdesk UPITRA Rust Backend API
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/helpdesk-v2/backend
+EnvironmentFile=/opt/helpdesk-v2/backend/.env
+ExecStart=/opt/helpdesk-v2/backend/helpdesk_backend
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
