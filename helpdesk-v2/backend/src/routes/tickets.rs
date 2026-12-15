@@ -202,6 +202,11 @@ pub async fn load_ticket_bundle(
         None
     };
 
+    let needs_approval: bool = sqlx::query_scalar("SELECT needs_approval FROM categories WHERE id = $1")
+        .bind(ticket.category_id)
+        .fetch_one(db)
+        .await?;
+
     let asset: Option<serde_json::Value> = if let Some(aid) = ticket.asset_id {
         sqlx::query_as::<_, (i64, String, String, String)>(
             "SELECT id, asset_tag, name, location FROM assets WHERE id = $1",
@@ -250,6 +255,7 @@ pub async fn load_ticket_bundle(
         "transitions": transitions,
         "problem": problem,
         "asset": asset,
+        "needs_approval": needs_approval,
         "staff_list": staff_list,
         "problems_list": problems_list,
     }))
@@ -338,7 +344,7 @@ pub async fn list_tickets(
     let (suspicious, lecturer_open): (i64, i64) = if staff {
         sqlx::query_as(
             "SELECT COUNT(*) FILTER (WHERE spam_score >= $1 AND NOT spam_reviewed AND status != 'spam'),
-                    COUNT(*) FILTER (WHERE reporter_type = 'dosen' AND status IN ('open', 'in_progress', 'pending'))
+                    COUNT(*) FILTER (WHERE reporter_type = 'dosen' AND status IN ('open', 'in_progress', 'pending', 'review'))
              FROM tickets",
         )
         .bind(spam::THRESHOLD)
@@ -426,7 +432,16 @@ pub async fn update_ticket(
     };
 
     let note = payload.note.as_deref().map(str::trim).unwrap_or("");
-    if let Some(new_status) = payload.status.as_deref().filter(|s| *s != cur_status) {
+    let mut target = payload.status.clone().filter(|s| *s != cur_status);
+    if cur_status == "review" && target.is_some() {
+        if !user.is_admin() {
+            return Err(AppError::Forbidden("Menunggu persetujuan Admin.".to_string()));
+        }
+        if target.as_deref() == Some("in_progress") && note.is_empty() {
+            return Err(AppError::BadRequest("Tuliskan catatan untuk teknisi.".to_string()));
+        }
+    }
+    if let Some(new_status) = target.as_deref() {
         let simulated_from = if payload.assigned_to.is_some() && cur_status == "open" {
             "in_progress"
         } else {
@@ -435,10 +450,22 @@ pub async fn update_ticket(
         if !allowed_transitions(simulated_from).contains(&new_status) {
             return Err(AppError::BadRequest("Perubahan status tidak diizinkan.".to_string()));
         }
-        if (new_status == "resolved" || new_status == "spam") && note.is_empty() {
+        // Menyetujui hasil perbaikan boleh tanpa catatan: teknisi sudah menuliskannya.
+        if ((new_status == "resolved" && cur_status != "review") || new_status == "spam") && note.is_empty() {
             return Err(AppError::BadRequest(
                 "Catatan/alasan wajib diisi untuk status Sudah diperbaiki atau Spam.".to_string(),
             ));
+        }
+    }
+
+    // Teknisi melapor selesai pada kategori wajib persetujuan: tahan dulu untuk diperiksa Admin.
+    if target.as_deref() == Some("resolved") && !user.is_admin() {
+        let needs: bool = sqlx::query_scalar("SELECT c.needs_approval FROM tickets t JOIN categories c ON c.id = t.category_id WHERE t.id = $1")
+            .bind(ticket_id)
+            .fetch_one(&state.db)
+            .await?;
+        if needs {
+            target = Some("review".to_string());
         }
     }
 
@@ -495,16 +522,18 @@ pub async fn update_ticket(
         }
     }
 
-    if let Some(new_status) = payload.status.as_deref().filter(|s| *s != effective_status) {
+    if let Some(new_status) = target.as_deref().filter(|s| *s != effective_status) {
         let now = Utc::now();
         let mut new_paused_at = sla_paused_at;
         let mut new_paused_secs = paused_secs;
         let mut new_resp_due = resp_due;
         let mut new_reso_due = reso_due;
 
-        if new_status == "pending" && sla_paused_at.is_none() {
+        // Jam SLA berhenti selama menunggu pelapor/vendor atau persetujuan Admin.
+        let pauses = |s: &str| matches!(s, "pending" | "review");
+        if pauses(new_status) && sla_paused_at.is_none() {
             new_paused_at = Some(now);
-        } else if effective_status == "pending" && new_status != "pending" {
+        } else if pauses(&effective_status) && !pauses(new_status) {
             if let Some(paused_since) = sla_paused_at {
                 let delta = (now - paused_since).num_seconds().max(0) as i32;
                 new_paused_secs += delta;
@@ -520,8 +549,8 @@ pub async fn update_ticket(
         sqlx::query(
             "UPDATE tickets SET status = $1, sla_paused_at = $2, sla_paused_seconds = $3,
              response_due_at = $4, resolution_due_at = $5,
-             resolved_at = CASE WHEN $1 IN ('open', 'in_progress', 'pending') THEN NULL ELSE COALESCE($6, resolved_at) END,
-             closed_at = CASE WHEN $1 IN ('open', 'in_progress', 'pending') THEN NULL ELSE COALESCE($7, closed_at) END,
+             resolved_at = CASE WHEN $1 IN ('open', 'in_progress', 'pending', 'review') THEN NULL ELSE COALESCE($6, resolved_at) END,
+             closed_at = CASE WHEN $1 IN ('open', 'in_progress', 'pending', 'review') THEN NULL ELSE COALESCE($7, closed_at) END,
              is_spam = ($1 = 'spam'), spam_reason = CASE WHEN $1 = 'spam' THEN $8 ELSE spam_reason END,
              updated_at = NOW()
              WHERE id = $9",
@@ -538,21 +567,40 @@ pub async fn update_ticket(
         .execute(&state.db)
         .await?;
 
+        // Catatan antara teknisi dan Admin tidak boleh terlihat pelapor (event "note" disembunyikan).
+        let internal = new_status == "review" || (effective_status == "review" && new_status == "in_progress");
         log_ticket_event(
             &state.db,
             ticket_id,
             &user.full_name,
-            "status",
-            Some(&format!("{} → {}{}", effective_status, new_status, if note.is_empty() { "".to_string() } else { format!(": {}", note) })),
+            if internal { "note" } else { "status" },
+            Some(&format!("{} → {}{}", status_label(&effective_status), status_label(new_status), if note.is_empty() { "".to_string() } else { format!(": {}", note) })),
         )
         .await;
 
-        notifier::send_async(
-            state.config.clone(),
-            req_email,
-            format!("[{}] Status tiket: {}", number, new_status),
-            format!("Status tiket {} sekarang: {}.\n{}\n\nIT Helpdesk UPITRA", number, new_status, note),
-        );
+        if internal {
+            let to = if new_status == "review" {
+                notifier::admin_emails(&state.db).await
+            } else {
+                notifier::assignee_or_staff_emails(&state.db, ticket_id).await
+            };
+            let subject = if new_status == "review" { "Perlu persetujuan" } else { "Perbaikan dikembalikan" };
+            for email in to {
+                notifier::send_async(
+                    state.config.clone(),
+                    email,
+                    format!("[{}] {} - {}", subject, number, title),
+                    format!("Tiket {}: {}.\n{}\n\nIT Helpdesk UPITRA", number, subject, note),
+                );
+            }
+        } else {
+            notifier::send_async(
+                state.config.clone(),
+                req_email,
+                format!("[{}] Status tiket: {}", number, status_label(new_status)),
+                format!("Status tiket {} sekarang: {}.\n{}\n\nIT Helpdesk UPITRA", number, status_label(new_status), note),
+            );
+        }
     }
 
     load_ticket_bundle(&state.db, ticket_id, true).await.map(Json)
@@ -575,35 +623,27 @@ pub async fn reply_ticket(
     if body.chars().count() < 2 {
         return Err(AppError::BadRequest("Pesan minimal 2 karakter.".to_string()));
     }
-    let is_internal = user.is_staff() && payload.is_internal.unwrap_or(false);
-    let sender_type = if user.is_staff() { "staff" } else { "requester" };
+    let is_internal = payload.is_internal.unwrap_or(false);
 
     let msg_id: i64 = sqlx::query_scalar(
         "INSERT INTO ticket_messages (ticket_id, user_id, sender_name, sender_type, body, is_internal)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+         VALUES ($1, $2, $3, 'staff', $4, $5) RETURNING id",
     )
     .bind(ticket_id)
     .bind(user.id)
     .bind(&user.full_name)
-    .bind(sender_type)
     .bind(body)
     .bind(is_internal)
     .fetch_one(&state.db)
     .await?;
 
-    if sender_type == "staff" && !is_internal {
-        sqlx::query("UPDATE tickets SET first_response_at = COALESCE(first_response_at, NOW()), updated_at = NOW() WHERE id = $1")
-            .bind(ticket_id)
-            .execute(&state.db)
-            .await?;
-    } else {
-        sqlx::query("UPDATE tickets SET updated_at = NOW() WHERE id = $1")
-            .bind(ticket_id)
-            .execute(&state.db)
-            .await?;
-    }
+    sqlx::query("UPDATE tickets SET first_response_at = CASE WHEN $2 THEN first_response_at ELSE COALESCE(first_response_at, NOW()) END, updated_at = NOW() WHERE id = $1")
+        .bind(ticket_id)
+        .bind(is_internal)
+        .execute(&state.db)
+        .await?;
 
-    if sender_type == "staff" && !is_internal {
+    if !is_internal {
         let (to, name): (String, String) = sqlx::query_as("SELECT requester_email, requester_name FROM tickets WHERE id = $1")
             .bind(ticket_id)
             .fetch_one(&state.db)
@@ -619,21 +659,6 @@ pub async fn reply_ticket(
                 state.config.frontend_url.trim_end_matches('/')
             ),
         );
-    }
-
-    if sender_type == "requester" {
-        let title: String = sqlx::query_scalar("SELECT title FROM tickets WHERE id = $1")
-            .bind(ticket_id)
-            .fetch_one(&state.db)
-            .await?;
-        for to in notifier::assignee_or_staff_emails(&state.db, ticket_id).await {
-            notifier::send_async(
-                state.config.clone(),
-                to,
-                format!("[Balasan Pelapor] {} - {}", number, title),
-                format!("Pelapor ({}) membalas tiket {}.\n\nIT Helpdesk UPITRA", user.full_name, number),
-            );
-        }
     }
 
     log_ticket_event(
@@ -723,136 +748,6 @@ pub async fn upload_attachment(
     }
 
     Ok(Json(json!({ "ok": true, "uploaded": count })))
-}
-
-#[derive(Deserialize)]
-pub struct CloseOrReopenPayload {
-    pub note: Option<String>,
-}
-
-pub async fn close_ticket(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path(number): Path<String>,
-    Json(payload): Json<CloseOrReopenPayload>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    let (ticket_id, req_uid) = authorize_ticket(&state.db, &number, &user).await?;
-    if req_uid != Some(user.id) && !user.is_staff() {
-        return Err(AppError::Forbidden("Akses ditolak.".to_string()));
-    }
-    let status: String = sqlx::query_scalar("SELECT status FROM tickets WHERE id = $1")
-        .bind(ticket_id)
-        .fetch_one(&state.db)
-        .await?;
-    if status == "closed" || status == "spam" {
-        return Err(AppError::BadRequest("Tiket sudah ditutup.".to_string()));
-    }
-
-    sqlx::query(
-        "UPDATE tickets SET status = 'closed', closed_at = NOW(), resolved_at = COALESCE(resolved_at, NOW()), sla_paused_at = NULL, updated_at = NOW() WHERE id = $1",
-    )
-    .bind(ticket_id)
-    .execute(&state.db)
-    .await?;
-
-    let detail = payload.note.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("Pelapor menutup tiket");
-    log_ticket_event(&state.db, ticket_id, &user.full_name, "status", Some(&format!("{} → closed: {}", status, detail))).await;
-
-    load_ticket_bundle(&state.db, ticket_id, user.is_staff()).await.map(Json)
-}
-
-pub async fn reopen_ticket(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path(number): Path<String>,
-    Json(payload): Json<CloseOrReopenPayload>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    let (ticket_id, req_uid) = authorize_ticket(&state.db, &number, &user).await?;
-    if req_uid != Some(user.id) && !user.is_staff() {
-        return Err(AppError::Forbidden("Akses ditolak.".to_string()));
-    }
-    let (status, title): (String, String) = sqlx::query_as("SELECT status, title FROM tickets WHERE id = $1")
-        .bind(ticket_id)
-        .fetch_one(&state.db)
-        .await?;
-    if status != "resolved" {
-        return Err(AppError::BadRequest("Hanya tiket berstatus Sudah diperbaiki yang dapat dibuka kembali.".to_string()));
-    }
-
-    sqlx::query("UPDATE tickets SET status = 'in_progress', resolved_at = NULL, closed_at = NULL, updated_at = NOW() WHERE id = $1")
-        .bind(ticket_id)
-        .execute(&state.db)
-        .await?;
-
-    let detail = match payload.note.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        Some(r) => format!("Pelapor membuka kembali tiket: {}", r),
-        None => "Pelapor membuka kembali tiket".to_string(),
-    };
-    log_ticket_event(&state.db, ticket_id, &user.full_name, "reopen", Some(&detail)).await;
-
-    for staff_email in notifier::staff_emails(&state.db).await {
-        notifier::send_async(
-            state.config.clone(),
-            staff_email,
-            format!("[Dibuka Kembali] {} - {}", number, title),
-            format!("Pelapor ({}) membuka kembali tiket {}.\n\nIT Helpdesk UPITRA", user.full_name, number),
-        );
-    }
-
-    load_ticket_bundle(&state.db, ticket_id, user.is_staff()).await.map(Json)
-}
-
-#[derive(Deserialize)]
-pub struct FeedbackPayload {
-    pub rating: i16,
-    pub comment: Option<String>,
-}
-
-pub async fn feedback_ticket(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path(number): Path<String>,
-    Json(payload): Json<FeedbackPayload>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    if !(1..=5).contains(&payload.rating) {
-        return Err(AppError::BadRequest("Penilaian harus 1 sampai 5.".to_string()));
-    }
-    let (ticket_id, req_uid) = authorize_ticket(&state.db, &number, &user).await?;
-    if req_uid != Some(user.id) {
-        return Err(AppError::Forbidden("Hanya pelapor yang dapat memberi penilaian.".to_string()));
-    }
-    let status: String = sqlx::query_scalar("SELECT status FROM tickets WHERE id = $1")
-        .bind(ticket_id)
-        .fetch_one(&state.db)
-        .await?;
-    if status != "resolved" && status != "closed" {
-        return Err(AppError::BadRequest("Penilaian hanya bisa diberikan setelah tiket selesai.".to_string()));
-    }
-
-    let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM feedback WHERE ticket_id = $1")
-        .bind(ticket_id)
-        .fetch_one(&state.db)
-        .await?;
-    if exists > 0 {
-        return Err(AppError::BadRequest("Penilaian sudah pernah dikirim.".to_string()));
-    }
-
-    sqlx::query("INSERT INTO feedback (ticket_id, rating, comment) VALUES ($1, $2, $3)")
-        .bind(ticket_id)
-        .bind(payload.rating)
-        .bind(payload.comment.as_deref().map(str::trim).filter(|s| !s.is_empty()))
-        .execute(&state.db)
-        .await?;
-
-    if status == "resolved" {
-        sqlx::query("UPDATE tickets SET status = 'closed', closed_at = NOW(), updated_at = NOW() WHERE id = $1")
-            .bind(ticket_id)
-            .execute(&state.db)
-            .await?;
-        log_ticket_event(&state.db, ticket_id, &user.full_name, "status", Some("Sudah diperbaiki → Tiket selesai: Pelapor memberi penilaian")).await;
-    }
-
-    load_ticket_bundle(&state.db, ticket_id, user.is_staff()).await.map(Json)
 }
 
 #[derive(Deserialize)]
@@ -961,4 +856,17 @@ pub async fn spam_review(
     }
 
     load_ticket_bundle(&state.db, ticket_id, true).await.map(Json)
+}
+
+fn status_label(s: &str) -> &str {
+    match s {
+        "open" => "Sedang diproses",
+        "in_progress" => "Sedang ditangani",
+        "pending" => "Menunggu pelapor/vendor",
+        "review" => "Menunggu persetujuan Admin",
+        "resolved" => "Sudah diperbaiki",
+        "closed" => "Tiket selesai",
+        "spam" => "Ditolak",
+        other => other,
+    }
 }

@@ -38,9 +38,9 @@ impl Throttle {
 
 fn capacity(path: &str) -> Option<u32> {
     Some(match path {
-        "/api/track/resend" => 3,
-        "/api/submit" | "/api/mahasiswa/register" | "/api/track/feedback" | "/api/track/close" | "/api/track/reopen" => 5,
-        "/api/track" | "/api/track/reply" | "/api/track/attachments" | "/api/auth/login" | "/api/kb/:id/vote" => 10,
+        "/api/track/resend" | "/api/laptop/resend" => 3,
+        "/api/submit" | "/api/laptop" | "/api/laptop/track/cancel" | "/api/track/feedback" | "/api/track/close" | "/api/track/reopen" => 5,
+        "/api/track" | "/api/laptop/track" | "/api/track/reply" | "/api/track/attachments" | "/api/auth/login" | "/api/kb/:id/vote" => 10,
         _ => return None,
     })
 }

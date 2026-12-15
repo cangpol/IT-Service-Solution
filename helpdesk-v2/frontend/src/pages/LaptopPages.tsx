@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   apiFetch,
@@ -9,8 +9,8 @@ import {
   labelOf,
   LaptopMeta,
   LaptopRequest,
+  LaptopSpec,
 } from '../api/client'
-import { useAuth } from '../context/AuthContext'
 
 function useMeta() {
   return useQuery<LaptopMeta>({ queryKey: ['laptop-meta'], queryFn: () => apiFetch('/api/laptop/meta'), staleTime: Infinity })
@@ -31,7 +31,6 @@ function tanggal(d?: string | null) {
 
 /** Rincian pemohon + spesifikasi; dipakai halaman pemohon dan Admin. */
 function RequestDetail({ r, meta, showSpec }: { r: LaptopRequest; meta?: LaptopMeta; showSpec: boolean }) {
-  const tier = meta?.spec_tiers.find((t) => t.key === r.spec_tier)
   return (
     <>
       <div className="card">
@@ -49,7 +48,7 @@ function RequestDetail({ r, meta, showSpec }: { r: LaptopRequest; meta?: LaptopM
       </div>
       {showSpec && r.spec_cpu && (
         <div className="card">
-          <h2>Spesifikasi dari Biro TI {tier && <span className="badge l-verified">{tier.label}</span>}</h2>
+          <h2>Spesifikasi dari Biro TI {r.spec_tier && <span className="badge l-verified">{r.spec_tier}</span>}</h2>
           <dl className="kv">
             <dt>Prosesor</dt><dd>{r.spec_cpu}</dd>
             <dt>RAM</dt><dd>{r.spec_ram || '-'}</dd>
@@ -66,76 +65,25 @@ function RequestDetail({ r, meta, showSpec }: { r: LaptopRequest; meta?: LaptopM
   )
 }
 
-function LetterButtons({ r }: { r: LaptopRequest }) {
-  if (r.status !== 'approved') return null
+function LetterButtons({ href }: { href: string }) {
   return (
     <div className="row">
-      <a className="btn ghost" href={`/api/laptop/${r.id}/letter`} target="_blank" rel="noopener">Lihat Surat</a>
-      <a className="btn" href={`/api/laptop/${r.id}/letter?download=1`}>Unduh Surat Rekomendasi (PDF)</a>
+      <a className="btn ghost" href={href} target="_blank" rel="noopener">Lihat Surat</a>
+      <a className="btn" href={`${href}${href.includes('?') ? '&' : '?'}download=1`}>Unduh Surat Rekomendasi (PDF)</a>
     </div>
   )
 }
 
 // ---------------------------------------------------------------------------
-// Dosen/Tendik
+// Pemohon (tanpa login)
 // ---------------------------------------------------------------------------
 
-export function LaptopListPage() {
-  const { data: rows, isLoading } = useQuery<LaptopRequest[]>({ queryKey: ['laptop-mine'], queryFn: () => apiFetch('/api/laptop') })
-  const { data: meta } = useMeta()
-  const count = (...s: string[]) => rows?.filter((r) => s.includes(r.status)).length ?? 0
-
-  return (
-    <div>
-      <div className="row between" style={{ marginBottom: 14 }}>
-        <div>
-          <span className="badge">Dosen/Tendik</span>
-          <h1 style={{ margin: '6px 0 0' }}>Permintaan Laptop</h1>
-          <p className="muted" style={{ margin: 0 }}>Ajukan kebutuhan laptop beserta alasannya. Biro TI memverifikasi spesifikasi yang sesuai, lalu menerbitkan surat rekomendasi untuk pengadaan.</p>
-        </div>
-        <Link className="btn" to="/laptop/new">+ Ajukan Permintaan</Link>
-      </div>
-      <div className="grid g3" style={{ marginBottom: 16 }}>
-        <div className="stat"><b>{count('submitted', 'verified')}</b><span>Sedang diverifikasi</span></div>
-        <div className="stat"><b>{count('approved')}</b><span>Disetujui (surat siap diunduh)</span></div>
-        <div className="stat"><b>{count('rejected')}</b><span>Ditolak</span></div>
-      </div>
-      <div className="card">
-        <table>
-          <thead><tr><th>Nomor</th><th>Kebutuhan</th><th>Status</th><th>Diajukan</th><th></th></tr></thead>
-          <tbody>
-            {isLoading && <tr><td colSpan={5} className="muted">Memuat...</td></tr>}
-            {rows && rows.length === 0 && <tr><td colSpan={5} className="muted">Belum ada permintaan. Klik "Ajukan Permintaan" untuk memulai.</td></tr>}
-            {rows?.map((r) => (
-              <tr key={r.id}>
-                <td className="mono"><Link to={`/laptop/${r.id}`}>{r.request_number}</Link></td>
-                <td>{labelOf(meta?.usage_types, r.usage_type)}</td>
-                <td><StatusBadge status={r.status} /></td>
-                <td className="small">{fmtDate(r.created_at)}</td>
-                <td>{r.status === 'approved' && <a className="btn sm ghost" href={`/api/laptop/${r.id}/letter?download=1`}>Surat</a>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  )
-}
+const EMPTY_FORM = { full_name: '', email: '', staff_type: 'dosen', identifier: '', department: '', usage_type: '', reason: '', current_device: '', needed_by: '', website: '', privacy_consent: false }
 
 export function LaptopFormPage() {
-  const { user } = useAuth()
   const { data: meta } = useMeta()
-  const navigate = useNavigate()
-  const qc = useQueryClient()
-  const [form, setForm] = useState({
-    staff_type: 'dosen',
-    identifier: user?.identifier ?? '',
-    department: user?.department ?? '',
-    usage_type: '',
-    reason: '',
-    current_device: '',
-    needed_by: '',
-  })
+  const [form, setForm] = useState(EMPTY_FORM)
+  const [created, setCreated] = useState<{ request_number: string; token: string } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value })
@@ -146,9 +94,7 @@ export function LaptopFormPage() {
     setError('')
     setBusy(true)
     try {
-      const res = await apiFetch<{ id: number }>('/api/laptop', { method: 'POST', body: JSON.stringify(form) })
-      await qc.invalidateQueries({ queryKey: ['laptop-mine'] })
-      navigate(`/laptop/${res.id}`, { state: { created: true } })
+      setCreated(await apiFetch('/api/laptop', { method: 'POST', body: JSON.stringify(form) }))
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -156,14 +102,34 @@ export function LaptopFormPage() {
     }
   }
 
+  if (created) {
+    return (
+      <div className="narrow card">
+        <h1>Permintaan diterima</h1>
+        <div className="alert success">
+          <div>Nomor permintaan: <b className="mono">{created.request_number}</b></div>
+          <div>Kode lacak (rahasia): <b className="mono">{created.token}</b></div>
+        </div>
+        <p className="small muted">Simpan kode ini sekarang. Kode diperlukan untuk melihat keputusan dan mengunduh surat rekomendasi.</p>
+        <Link to="/laptop/lacak" className="btn">Pantau Permintaan</Link>
+      </div>
+    )
+  }
+
   return (
     <div className="narrow">
-      <p><Link to="/laptop">&larr; Permintaan saya</Link></p>
+      <p className="row between"><span className="muted">Sudah pernah mengajukan?</span><Link to="/laptop/lacak">Pantau permintaan</Link></p>
       <div className="card">
         <h1>Ajukan Permintaan Laptop</h1>
-        <p className="muted">Diajukan sebagai <b>{user?.full_name}</b> ({user?.email}). Admin Biro TI akan menilai alasan Anda dan menetapkan spesifikasi yang sesuai.</p>
+        <p className="muted">Untuk Dosen dan Tenaga Kependidikan. Admin Biro TI menilai keperluan Anda, menetapkan spesifikasi, lalu menyetujui atau menolak.</p>
         {error && <div className="alert error">{error}</div>}
         <form onSubmit={submit}>
+          <div className="grid g2">
+            <div className="field"><label htmlFor="full_name">Nama lengkap *</label>
+              <input id="full_name" type="text" required minLength={3} maxLength={120} value={form.full_name} onChange={set('full_name')} /></div>
+            <div className="field"><label htmlFor="email">Email kampus *</label>
+              <input id="email" type="email" required maxLength={190} value={form.email} onChange={set('email')} /></div>
+          </div>
           <div className="grid g2">
             <div className="field"><label htmlFor="staff_type">Status kepegawaian *</label>
               <select id="staff_type" value={form.staff_type} onChange={set('staff_type')}>
@@ -179,70 +145,84 @@ export function LaptopFormPage() {
               <option value="">Pilih kebutuhan...</option>
               {meta?.usage_types.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
             </select></div>
-          <div className="field"><label htmlFor="reason">Alasan permintaan *</label>
+          <div className="field"><label htmlFor="reason">Keperluan / alasan *</label>
             <textarea id="reason" required minLength={30} maxLength={3000} rows={6} value={form.reason} onChange={set('reason')} />
-            <div className="small muted">Jelaskan pekerjaan yang membutuhkan laptop, aplikasi yang dipakai (mis. SPSS, AutoCAD, Visual Studio), dan kendala perangkat saat ini. Minimal 30 karakter ({form.reason.trim().length}/30).</div></div>
+            <div className="small muted">Jelaskan pekerjaan, aplikasi yang dipakai, dan kendala perangkat saat ini. Minimal 30 karakter ({form.reason.trim().length}/30).</div></div>
           <div className="field"><label htmlFor="current_device">Perangkat yang dipakai sekarang</label>
-            <input id="current_device" type="text" maxLength={255} value={form.current_device} onChange={set('current_device')} placeholder="Contoh: Laptop pribadi Core i3, RAM 4 GB, tahun 2017 / belum ada" /></div>
+            <input id="current_device" type="text" maxLength={255} value={form.current_device} onChange={set('current_device')} /></div>
           <div className="field"><label htmlFor="needed_by">Dibutuhkan paling lambat</label>
             <input id="needed_by" type="date" min={today} value={form.needed_by} onChange={set('needed_by')} /></div>
-          <div className="row">
-            <button className="btn" disabled={busy}>{busy ? 'Mengirim...' : 'Kirim Permintaan'}</button>
-            <Link className="btn ghost" to="/laptop">Batal</Link>
+          <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={form.website} onChange={set('website')} style={{ position: 'absolute', left: -9999 }} />
+          <div className="field">
+            <label className="small"><input type="checkbox" required checked={form.privacy_consent} onChange={(e) => setForm({ ...form, privacy_consent: e.target.checked })} /> Saya menyetujui data pribadi saya diproses untuk permintaan ini sesuai UU Pelindungan Data Pribadi.</label>
           </div>
+          <button className="btn" disabled={busy}>{busy ? 'Mengirim...' : 'Kirim Permintaan'}</button>
         </form>
       </div>
     </div>
   )
 }
 
-export function LaptopDetailPage() {
-  const { id } = useParams()
-  const { isAdmin } = useAuth()
-  const qc = useQueryClient()
+export function LaptopTrackPage() {
   const { data: meta } = useMeta()
-  const { data, error } = useQuery<{ request: LaptopRequest }>({ queryKey: ['laptop', id], queryFn: () => apiFetch(`/api/laptop/${id}`) })
-  const [msg, setMsg] = useState('')
+  const [number, setNumber] = useState('')
+  const [token, setToken] = useState('')
+  const [email, setEmail] = useState('')
+  const [r, setR] = useState<LaptopRequest | null>(null)
+  const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
-  if (error) return <div className="alert error">{(error as Error).message}</div>
-  if (!data) return <p className="muted">Memuat...</p>
-  const r = data.request
-
-  const cancel = async () => {
-    if (!window.confirm('Batalkan permintaan ini? Permintaan yang dibatalkan tidak dapat diaktifkan kembali.')) return
+  const call = async (path: string, body: unknown, then: (res: { request: LaptopRequest; message?: string }) => void) => {
+    setMsg(null)
     try {
-      await apiFetch(`/api/laptop/${r.id}/cancel`, { method: 'POST' })
-      await qc.invalidateQueries({ queryKey: ['laptop', id] })
-      await qc.invalidateQueries({ queryKey: ['laptop-mine'] })
+      then(await apiFetch(path, { method: 'POST', body: JSON.stringify(body) }))
     } catch (err) {
-      setMsg((err as Error).message)
+      setMsg({ type: 'error', text: (err as Error).message })
     }
   }
+  const auth = { request_number: number, token }
 
   return (
-    <div>
-      <p><Link to={isAdmin ? '/admin/laptop' : '/laptop'}>&larr; {isAdmin ? 'Semua permintaan' : 'Permintaan saya'}</Link></p>
-      <div className="row between" style={{ marginBottom: 14 }}>
-        <div>
-          <StatusBadge status={r.status} />
-          <h1 style={{ margin: '6px 0 0' }}>Permintaan {r.request_number}</h1>
-          <p className="muted" style={{ margin: 0 }}>Diajukan {fmtDate(r.created_at)}</p>
-        </div>
-        <LetterButtons r={r} />
-      </div>
-      {msg && <div className="alert error">{msg}</div>}
-      {r.status === 'approved' && (
-        <div className="alert success">Disetujui {fmtDate(r.decided_at)} dengan nomor surat <b>{r.letter_number}</b>. Unduh surat rekomendasi lalu serahkan ke bagian pengadaan (procurement). Surat memuat QR untuk verifikasi keaslian.</div>
-      )}
-      {r.status === 'rejected' && <div className="alert error">Permintaan ditolak {fmtDate(r.decided_at)}.</div>}
-      {r.status === 'verified' && <div className="alert">Spesifikasi sudah diverifikasi Biro TI dan menunggu keputusan persetujuan.</div>}
-      {r.status === 'submitted' && <div className="alert">Permintaan sedang menunggu verifikasi spesifikasi oleh Admin Biro TI.</div>}
-      {r.admin_note && (r.status === 'approved' || r.status === 'rejected') && (
-        <div className="card"><h2>Catatan Biro TI</h2><p className="pre" style={{ margin: 0 }}>{r.admin_note}</p></div>
-      )}
-      <RequestDetail r={r} meta={meta} showSpec={r.status !== 'submitted'} />
-      {!isAdmin && (r.status === 'submitted' || r.status === 'verified') && (
-        <button className="btn ghost" onClick={cancel}>Batalkan permintaan</button>
+    <div className="narrow">
+      <p><Link to="/laptop">&larr; Ajukan permintaan</Link></p>
+      {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
+      {!r ? (
+        <>
+          <form className="card" onSubmit={(e) => { e.preventDefault(); call('/api/laptop/track', auth, (res) => setR(res.request)) }}>
+            <h1>Pantau Permintaan Laptop</h1>
+            <div className="field"><label htmlFor="number">Nomor permintaan</label><input id="number" type="text" required placeholder="LPT-2026-0001" value={number} onChange={(e) => setNumber(e.target.value)} /></div>
+            <div className="field"><label htmlFor="token">Kode lacak</label><input id="token" type="text" required className="mono" value={token} onChange={(e) => setToken(e.target.value)} /></div>
+            <button className="btn">Lihat</button>
+          </form>
+          <form className="card" onSubmit={(e) => { e.preventDefault(); call('/api/laptop/resend', { request_number: number, email }, (res) => setMsg({ type: 'success', text: res.message ?? '' })) }}>
+            <h2>Lupa kode lacak?</h2>
+            <p className="small muted">Isi nomor permintaan di atas, lalu email yang dipakai saat mengajukan.</p>
+            <div className="field"><input type="email" required aria-label="Email pemohon" placeholder="Email pemohon" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+            <button className="btn sm ghost">Kirim Ulang Kode</button>
+          </form>
+        </>
+      ) : (
+        <>
+          <div className="row between" style={{ marginBottom: 14 }}>
+            <div>
+              <StatusBadge status={r.status} />
+              <h1 style={{ margin: '6px 0 0' }}>Permintaan {r.request_number}</h1>
+              <p className="muted" style={{ margin: 0 }}>Diajukan {fmtDate(r.created_at)}</p>
+            </div>
+            {r.status === 'approved' && <LetterButtons href={`/api/laptop/track/letter?${new URLSearchParams(auth)}`} />}
+          </div>
+          {r.status === 'approved' && <div className="alert success">Disetujui dengan nomor surat <b>{r.letter_number}</b>. Unduh surat rekomendasi lalu serahkan ke bagian pengadaan.</div>}
+          {r.status === 'rejected' && <div className="alert error">Permintaan ditolak {fmtDate(r.decided_at)}.</div>}
+          {r.status === 'verified' && <div className="alert">Spesifikasi sudah diverifikasi dan menunggu keputusan.</div>}
+          {r.status === 'submitted' && <div className="alert">Menunggu pemeriksaan Admin Biro TI.</div>}
+          {r.admin_note && <div className="card"><h2>{r.status === 'rejected' ? 'Alasan penolakan' : 'Catatan Biro TI'}</h2><p className="pre" style={{ margin: 0 }}>{r.admin_note}</p></div>}
+          <RequestDetail r={r} meta={meta} showSpec={r.status !== 'submitted'} />
+          <div className="row">
+            <button className="btn sm ghost" onClick={() => setR(null)}>Cari lain</button>
+            {(r.status === 'submitted' || r.status === 'verified') && (
+              <button className="btn sm ghost" onClick={() => window.confirm('Batalkan permintaan ini?') && call('/api/laptop/track/cancel', auth, (res) => setR(res.request))}>Batalkan permintaan</button>
+            )}
+          </div>
+        </>
       )}
     </div>
   )
@@ -266,7 +246,7 @@ export function AdminLaptopListPage() {
   return (
     <div>
       <h1>Permintaan Laptop</h1>
-      <p className="muted">Verifikasi spesifikasi yang cocok untuk tiap permintaan Dosen/Tendik, lalu setujui atau tolak.</p>
+      <p className="muted">Pilih spesifikasi yang cocok dari <Link to="/admin/laptop-specs">master data</Link>, lalu setujui atau tolak.</p>
       <div className="grid g3" style={{ marginBottom: 16 }}>
         <button className="stat stat-btn" onClick={() => setStatus('submitted')}><b>{c('submitted')}</b><span>Menunggu verifikasi</span></button>
         <button className="stat stat-btn" onClick={() => setStatus('verified')}><b>{c('verified')}</b><span>Menunggu keputusan</span></button>
@@ -327,6 +307,8 @@ export function AdminLaptopDetailPage() {
   const [f, setF] = useState<SpecForm | null>(null)
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [mail, setMail] = useState({ to: '', message: '' })
+  const { data: specs } = useQuery<LaptopSpec[]>({ queryKey: ['laptop-specs'], queryFn: () => apiFetch('/api/admin/laptop-specs') })
 
   useEffect(() => {
     if (data && !f) {
@@ -352,13 +334,25 @@ export function AdminLaptopDetailPage() {
   const open = r.status === 'submitted' || r.status === 'verified'
   const set = (k: keyof SpecForm) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
 
-  const pickTier = (key: string) => {
-    const t = meta?.spec_tiers.find((x) => x.key === key)
-    if (!t || key === 'kustom') {
-      setF({ ...f, spec_tier: key })
-      return
+  const pickSpec = (name: string) => {
+    const s = specs?.find((x) => x.name === name)
+    if (!s) return setF({ ...f, spec_tier: '' })
+    setF({ ...f, spec_tier: s.name, spec_cpu: s.cpu, spec_ram: s.ram, spec_storage: s.storage, spec_display: s.display, spec_gpu: s.gpu ?? '', spec_os: s.os, spec_other: s.other ?? '', spec_budget: s.budget != null ? String(s.budget) : '' })
+  }
+
+  const forward = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setMsg(null)
+    try {
+      await apiFetch(`/api/admin/laptop/${r.id}/forward`, { method: 'POST', body: JSON.stringify(mail) })
+      setMsg({ type: 'success', text: `Terkirim ke ${mail.to}.` })
+      setMail({ to: '', message: '' })
+    } catch (err) {
+      setMsg({ type: 'error', text: (err as Error).message })
+    } finally {
+      setBusy(false)
     }
-    setF({ ...f, spec_tier: key, spec_cpu: t.cpu, spec_ram: t.ram, spec_storage: t.storage, spec_display: t.display, spec_gpu: t.gpu, spec_os: t.os, spec_other: t.other })
   }
 
   const act = async (action: 'save' | 'approve' | 'reject') => {
@@ -387,7 +381,7 @@ export function AdminLaptopDetailPage() {
           <h1 style={{ margin: '6px 0 0' }}>Permintaan {r.request_number}</h1>
           <p className="muted" style={{ margin: 0 }}>Diajukan {fmtDate(r.created_at)}{r.reviewed_by_name ? ` · Ditinjau oleh ${r.reviewed_by_name}` : ''}</p>
         </div>
-        <LetterButtons r={r} />
+        {r.status === 'approved' && <LetterButtons href={`/api/laptop/${r.id}/letter`} />}
       </div>
       {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
       <div className="split">
@@ -401,10 +395,10 @@ export function AdminLaptopDetailPage() {
             {data.signer_ready === false && (
               <div className="alert error">Identitas &amp; tanda tangan Kepala Biro IT belum diatur. Superadmin harus melengkapinya di menu Penandatangan Surat sebelum permintaan dapat disetujui.</div>
             )}
-            <div className="field"><label htmlFor="spec_tier">Paket acuan</label>
-              <select id="spec_tier" value={f.spec_tier} onChange={(e) => pickTier(e.target.value)}>
-                <option value="">Pilih paket untuk mengisi otomatis...</option>
-                {meta?.spec_tiers.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+            <div className="field"><label htmlFor="spec_tier">Spesifikasi dari master data</label>
+              <select id="spec_tier" value={f.spec_tier} onChange={(e) => pickSpec(e.target.value)}>
+                <option value="">Isi manual / pilih paket...</option>
+                {specs?.filter((s) => s.is_active).map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
               </select>
               <div className="small muted">Semua kolom tetap bisa diubah agar sesuai kebutuhan pemohon.</div></div>
             <div className="field"><label htmlFor="spec_cpu">Prosesor *</label><input id="spec_cpu" type="text" maxLength={160} value={f.spec_cpu} onChange={set('spec_cpu')} /></div>
@@ -428,6 +422,13 @@ export function AdminLaptopDetailPage() {
           </div>
         )}
       </div>
+      <form className="card" onSubmit={forward}>
+        <h2>Teruskan lewat email</h2>
+        <p className="small muted">Ringkasan permintaan dan spesifikasi yang tersimpan ikut terkirim. Surat PDF dilampirkan bila sudah disetujui.</p>
+        <div className="field"><input type="email" required aria-label="Email tujuan" placeholder="Email tujuan (mis. pimpinan / keuangan)" value={mail.to} onChange={(e) => setMail({ ...mail, to: e.target.value })} /></div>
+        <div className="field"><textarea rows={3} maxLength={2000} aria-label="Pesan" placeholder="Pesan pengantar" value={mail.message} onChange={(e) => setMail({ ...mail, message: e.target.value })} /></div>
+        <button className="btn sm" disabled={busy}>Kirim Email</button>
+      </form>
     </div>
   )
 }

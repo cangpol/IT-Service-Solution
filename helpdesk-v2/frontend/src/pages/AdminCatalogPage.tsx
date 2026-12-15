@@ -2,7 +2,7 @@ import { FormEvent, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch, PRIORITY_LABELS } from '../api/client'
 
-interface Category { id: number; name: string; description?: string | null; is_active: boolean }
+interface Category { id: number; name: string; description?: string | null; is_active: boolean; needs_approval: boolean }
 interface Sla { priority: string; response_minutes: number; resolution_minutes: number }
 interface Catalog {
   categories: Category[]
@@ -11,7 +11,7 @@ interface Catalog {
   holidays: Array<{ id: number; holiday_date: string; name: string }>
 }
 
-const NEW_CATEGORY = { id: null as number | null, name: '', description: '', is_active: true }
+const NEW_CATEGORY = { id: null as number | null, name: '', description: '', is_active: true, needs_approval: false }
 
 function SlaRow({ sla, onSave }: { sla: Sla; onSave: (s: Sla) => void }) {
   const [form, setForm] = useState(sla)
@@ -80,7 +80,7 @@ export default function AdminCatalogPage() {
           <h2>Kategori Layanan</h2>
           {data?.categories.map((c) => (
             <div key={c.id} className="row between small" style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-              <span><b>{c.name}</b> {!c.is_active && <span className="badge">Nonaktif</span>}<div className="muted">{c.description || '-'}</div></span>
+              <span><b>{c.name}</b> {!c.is_active && <span className="badge">Nonaktif</span>} {c.needs_approval && <span className="badge s-review">Perlu persetujuan</span>}<div className="muted">{c.description || '-'}</div></span>
               <span className="row">
                 <button className="btn sm ghost" onClick={() => setCategory({ ...c, description: c.description ?? '' })}>Ubah</button>
                 <button className="btn sm ghost" onClick={() => remove(`/api/admin/categories/${c.id}`, `kategori "${c.name}"`)}>Hapus</button>
@@ -92,6 +92,7 @@ export default function AdminCatalogPage() {
             <div className="field"><input type="text" maxLength={255} aria-label="Deskripsi kategori" placeholder="Deskripsi" value={category.description} onChange={(e) => setCategory({ ...category, description: e.target.value })} /></div>
             <div className="row">
               <label className="small"><input type="checkbox" checked={category.is_active} onChange={(e) => setCategory({ ...category, is_active: e.target.checked })} /> Aktif</label>
+              <label className="small"><input type="checkbox" checked={category.needs_approval} onChange={(e) => setCategory({ ...category, needs_approval: e.target.checked })} /> Perbaikan perlu persetujuan Admin</label>
               <button className="btn sm">{category.id ? 'Simpan perubahan' : 'Tambah'}</button>
               {category.id && <button type="button" className="btn sm ghost" onClick={() => setCategory(NEW_CATEGORY)}>Batal</button>}
             </div>

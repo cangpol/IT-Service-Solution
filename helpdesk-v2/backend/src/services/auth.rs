@@ -27,8 +27,8 @@ pub struct AuthUser {
     pub force_password_reset: bool,
 }
 
-/// Peran (urut dari terendah). `lecturer` = Dosen/Tendik, `user` = Mahasiswa.
-pub const ROLES: [&str; 5] = ["user", "lecturer", "technician", "admin", "superadmin"];
+/// Peran akun (urut dari terendah). Pelapor tidak punya akun.
+pub const ROLES: [&str; 3] = ["technician", "admin", "superadmin"];
 /// Peran yang hanya boleh diberikan/dikelola oleh Superadmin.
 pub const ELEVATED_ROLES: [&str; 2] = ["admin", "superadmin"];
 
@@ -48,10 +48,6 @@ impl AuthUser {
         self.role == "superadmin"
     }
 
-    /// Dosen/Tendik: mengajukan permintaan laptop.
-    pub fn is_lecturer(&self) -> bool {
-        self.role == "lecturer"
-    }
 }
 
 pub fn hash_password(password: &str) -> Result<String, AppError> {
@@ -162,7 +158,7 @@ impl FromRequestParts<AppState> for AuthUser {
         .await?
         .ok_or_else(|| AppError::Unauthorized("Sesi berakhir atau tidak valid.".to_string()))?;
 
-        if !user.is_active {
+        if !user.is_active || !ROLES.contains(&user.role.as_str()) {
             return Err(AppError::Forbidden("Akun Anda dinonaktifkan. Hubungi administrator.".to_string()));
         }
 
@@ -191,13 +187,6 @@ pub fn require_admin(user: &AuthUser) -> Result<(), AppError> {
 pub fn require_superadmin(user: &AuthUser) -> Result<(), AppError> {
     if !user.is_superadmin() {
         return Err(AppError::Forbidden("Akses khusus Superadmin.".to_string()));
-    }
-    Ok(())
-}
-
-pub fn require_lecturer(user: &AuthUser) -> Result<(), AppError> {
-    if !user.is_lecturer() {
-        return Err(AppError::Forbidden("Akses khusus Dosen/Tendik.".to_string()));
     }
     Ok(())
 }

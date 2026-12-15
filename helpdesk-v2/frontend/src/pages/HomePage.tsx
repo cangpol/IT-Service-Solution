@@ -34,22 +34,22 @@ export default function HomePage() {
           <h3>Lacak Tiket</h3>
           <p className="small muted">Cek status, lihat respons tim IT, atau kirim ulang kode lacak.</p>
         </Link>
-        <Link to="/mahasiswa/login" className="card">
-          <h3>Portal Mahasiswa</h3>
-          <p className="small muted">Masuk atau daftar dengan email kampus untuk melihat riwayat semua tiket.</p>
+        <Link to="/laptop" className="card">
+          <h3>Permintaan Laptop</h3>
+          <p className="small muted">Ajukan kebutuhan laptop dan unduh surat rekomendasi setelah disetujui.</p>
         </Link>
-        <Link to="/dosen/login" className="card">
-          <h3>Portal Dosen</h3>
-          <p className="small muted">Masuk untuk melapor kendala ruang kelas dan memantau tiket Anda.</p>
+        <Link to="/blog" className="card">
+          <h3>Blog Teknis</h3>
+          <p className="small muted">Panduan dan informasi teknis dari Biro Teknologi Informasi.</p>
         </Link>
       </div>
 
       {data?.articles && data.articles.length > 0 && (
         <>
-          <h2>Panduan Populer</h2>
+          <h2>Artikel Populer</h2>
           <div className="grid g2">
             {data.articles.map((a) => (
-              <Link key={a.id} to={`/kb?id=${a.id}`} className="card">
+              <Link key={a.id} to={`/blog?id=${a.id}`} className="card">
                 <h3 style={{ margin: '0 0 6px' }}>{a.title}</h3>
                 <p className="small muted" style={{ margin: 0 }}>{a.excerpt}</p>
               </Link>

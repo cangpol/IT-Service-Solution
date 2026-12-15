@@ -1,13 +1,13 @@
 import { FormEvent, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
-import { apiFetch, apiUpload, fmtDate, PRIORITY_LABELS, STATUS_LABELS, TicketBundle } from '../api/client'
+import { apiFetch, apiUpload, fmtDate, PRIORITY_LABELS, SLA_LABELS, STATUS_LABELS, TicketBundle, TYPE_LABELS } from '../api/client'
 import AttachmentInput from '../components/AttachmentInput'
 import { useAuth } from '../context/AuthContext'
 
 export default function TicketDetailPage() {
   const { number } = useParams<{ number: string }>()
-  const { user, isStaff, isAdmin } = useAuth()
+  const { isAdmin } = useAuth()
   const qc = useQueryClient()
 
   const { data: bundle, isLoading } = useQuery<TicketBundle>({
@@ -23,9 +23,7 @@ export default function TicketDetailPage() {
   const [assignedTo, setAssignedTo] = useState('')
   const [problemId, setProblemId] = useState('')
   const [note, setNote] = useState('')
-  const [reopenReason, setReopenReason] = useState('')
-  const [rating, setRating] = useState(5)
-  const [comment, setComment] = useState('')
+  const [reviewNote, setReviewNote] = useState('')
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const [spamReason, setSpamReason] = useState('')
@@ -34,7 +32,6 @@ export default function TicketDetailPage() {
   if (isLoading || !bundle) return <p className="muted">Memuat detail tiket...</p>
 
   const t = bundle.ticket
-  const isOwner = user?.id === t.requester_user_id
 
   const handleReply = async (e: FormEvent) => {
     e.preventDefault()
@@ -122,36 +119,22 @@ export default function TicketDetailPage() {
     await qc.invalidateQueries({ queryKey: ['ticket', number] })
   }
 
-  const handleClose = async () => {
-    await apiFetch(`/api/tickets/${t.ticket_number}/close`, {
-      method: 'POST',
-      body: JSON.stringify({}),
-    })
-    await qc.invalidateQueries({ queryKey: ['ticket', number] })
-  }
-
-  const handleReopen = async (e: FormEvent) => {
-    e.preventDefault()
-    await apiFetch(`/api/tickets/${t.ticket_number}/reopen`, {
-      method: 'POST',
-      body: JSON.stringify({ note: reopenReason || null }),
-    })
-    setReopenReason('')
-    await qc.invalidateQueries({ queryKey: ['ticket', number] })
-  }
-
-  const handleFeedback = async (e: FormEvent) => {
-    e.preventDefault()
-    await apiFetch(`/api/tickets/${t.ticket_number}/feedback`, {
-      method: 'POST',
-      body: JSON.stringify({ rating, comment: comment || null }),
-    })
-    await qc.invalidateQueries({ queryKey: ['ticket', number] })
+  const handleReview = async (next: 'resolved' | 'in_progress') => {
+    setErr('')
+    setMsg('')
+    try {
+      await apiFetch(`/api/tickets/${t.ticket_number}`, { method: 'PATCH', body: JSON.stringify({ status: next, note: reviewNote }) })
+      setReviewNote('')
+      setMsg(next === 'resolved' ? 'Perbaikan disetujui.' : 'Dikembalikan ke teknisi.')
+      await qc.invalidateQueries({ queryKey: ['ticket', number] })
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Gagal memproses persetujuan')
+    }
   }
 
   return (
     <div>
-      <p><Link to="/dashboard" className="small">← Semua tiket</Link></p>
+      <p><Link to="/tickets" className="small">← Semua tiket</Link></p>
       {err && <div className="alert error">{err}</div>}
       {msg && <div className="alert success">{msg}</div>}
 
@@ -166,7 +149,7 @@ export default function TicketDetailPage() {
               <div className="row">
                 <span className={`badge s-${t.status}`}>{STATUS_LABELS[t.status] || t.status}</span>
                 <span className="badge">{PRIORITY_LABELS[t.priority] || t.priority}</span>
-                {isStaff && <span className="badge">SLA: {bundle.sla}</span>}
+                <span className="badge">SLA: {SLA_LABELS[bundle.sla] ?? bundle.sla}</span>
               </div>
             </div>
             <p style={{ whiteSpace: 'pre-wrap' }}>{t.description}</p>
@@ -204,48 +187,19 @@ export default function TicketDetailPage() {
                   <textarea required minLength={2} value={replyBody} onChange={(e) => setReplyBody(e.target.value)} />
                 </div>
                 <div className="row between">
-                  {isStaff ? (
-                    <label className="small"><input type="checkbox" checked={isInternal} onChange={(e) => setIsInternal(e.target.checked)} /> Catatan internal</label>
-                  ) : <span />}
+                  <label className="small"><input type="checkbox" checked={isInternal} onChange={(e) => setIsInternal(e.target.checked)} /> Catatan internal</label>
                   <button className="btn sm">Kirim</button>
                 </div>
               </form>
             )}
           </div>
 
-          {!isStaff && isOwner && (t.status === 'resolved' || t.status === 'closed') && (
-            <div className="card">
-              <h3>Konfirmasi Perbaikan &amp; Penilaian</h3>
-              {t.status === 'resolved' && (
-                <div className="row" style={{ marginBottom: 14 }}>
-                  <button className="btn sm" onClick={handleClose}>Konfirmasi Selesai &amp; Tutup Tiket</button>
-                  <form onSubmit={handleReopen} className="row">
-                    <input type="text" placeholder="Alasan belum beres" value={reopenReason} onChange={(e) => setReopenReason(e.target.value)} style={{ width: 200 }} />
-                    <button className="btn sm ghost">Buka Kembali</button>
-                  </form>
-                </div>
-              )}
-              {bundle.feedback ? (
-                <p className="small">Penilaian Anda: <b>{bundle.feedback.rating}/5</b></p>
-              ) : (
-                <form onSubmit={handleFeedback}>
-                  <div className="row" style={{ marginBottom: 8 }}>
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <label key={n} className="small"><input type="radio" name="rating" checked={rating === n} onChange={() => setRating(n)} /> {n}</label>
-                    ))}
-                  </div>
-                  <div className="field"><input type="text" placeholder="Komentar (opsional)" value={comment} onChange={(e) => setComment(e.target.value)} /></div>
-                  <button className="btn sm">Kirim Penilaian</button>
-                </form>
-              )}
-            </div>
-          )}
         </div>
 
         <aside>
           <div className="card">
             <h3>Detail</h3>
-            <p className="small"><b>Jenis:</b> {t.ticket_type}</p>
+            <p className="small"><b>Jenis:</b> {TYPE_LABELS[t.ticket_type] ?? t.ticket_type}</p>
             {t.approval_status !== 'not_required' && <p className="small"><b>Persetujuan:</b> {t.approval_status}</p>}
             {bundle.asset && <p className="small"><b>Aset IT:</b> [{bundle.asset.asset_tag}] {bundle.asset.name}</p>}
             {bundle.problem && <p className="small"><b>Problem:</b> {bundle.problem.problem_number}</p>}
@@ -255,8 +209,23 @@ export default function TicketDetailPage() {
             <p className="small"><b>Target Selesai:</b> {fmtDate(t.resolution_due_at)}</p>
           </div>
 
-          {isStaff && (
-            <>
+          {t.status === 'review' && (
+            <div className="card approve">
+              <h3>Persetujuan Perbaikan</h3>
+              {isAdmin ? (
+                <>
+                  <div className="field"><input type="text" aria-label="Catatan persetujuan" placeholder="Catatan (wajib bila dikembalikan)" value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} /></div>
+                  <div className="row">
+                    <button className="btn sm" onClick={() => handleReview('resolved')}>Setujui Perbaikan</button>
+                    <button className="btn sm ghost" onClick={() => handleReview('in_progress')}>Kembalikan</button>
+                  </div>
+                </>
+              ) : (
+                <p className="small">Menunggu Admin memeriksa hasil perbaikan.</p>
+              )}
+            </div>
+          )}
+
               <div className="card">
                 <h3>Kelola Tiket</h3>
                 <form onSubmit={handleUpdate}>
@@ -273,13 +242,14 @@ export default function TicketDetailPage() {
                       {bundle.staff_list?.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
                     </select>
                   </div>
-                  <div className="field">
+                  {t.status !== 'review' && <div className="field">
                     <label>Ubah Status</label>
                     <select value={status} onChange={(e) => setStatus(e.target.value)}>
                       <option value="">{STATUS_LABELS[t.status] || t.status} (saat ini)</option>
                       {bundle.transitions.map((tr) => <option key={tr} value={tr}>{STATUS_LABELS[tr] || tr}</option>)}
                     </select>
-                  </div>
+                    {bundle.needs_approval && !isAdmin && <div className="small muted">Kategori ini perlu persetujuan Admin sebelum dinyatakan selesai.</div>}
+                  </div>}
                   <div className="field">
                     <label>Catatan / alasan</label>
                     <input type="text" value={note} onChange={(e) => setNote(e.target.value)} />
@@ -323,8 +293,6 @@ export default function TicketDetailPage() {
                   <button className="btn sm" onClick={() => handleSpam('spam')}>Tandai Spam</button>
                 </div>
               </div>
-            </>
-          )}
 
           <div className="card">
             <h3>Riwayat</h3>

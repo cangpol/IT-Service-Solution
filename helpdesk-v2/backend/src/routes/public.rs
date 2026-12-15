@@ -37,6 +37,8 @@ pub struct KbSummary {
     pub title: String,
     pub category: String,
     pub excerpt: String,
+    pub author: Option<String>,
+    pub created_at: DateTime<Utc>,
     pub views: i32,
     pub helpful_yes: i32,
     pub helpful_no: i32,
@@ -49,6 +51,8 @@ pub struct KbDetail {
     pub category: String,
     pub excerpt: String,
     pub body: String,
+    pub author: Option<String>,
+    pub created_at: DateTime<Utc>,
     pub views: i32,
     pub helpful_yes: i32,
     pub helpful_no: i32,
@@ -78,7 +82,7 @@ pub async fn home(State(state): State<AppState>, user: Option<AuthUser>) -> Resu
     .await?;
 
     let articles = sqlx::query_as::<_, KbSummary>(
-        "SELECT id, title, category, excerpt, views, helpful_yes, helpful_no FROM kb_articles WHERE is_published = TRUE ORDER BY views DESC LIMIT 4",
+        "SELECT id, title, category, excerpt, author, created_at, views, helpful_yes, helpful_no FROM kb_articles WHERE is_published = TRUE ORDER BY views DESC LIMIT 4",
     )
     .fetch_all(&state.db)
     .await?;
@@ -116,17 +120,17 @@ pub async fn kb_list(
     let q = params.q.unwrap_or_default().trim().to_string();
     let rows = if q.is_empty() {
         sqlx::query_as::<_, KbSummary>(
-            "SELECT id, title, category, excerpt, views, helpful_yes, helpful_no FROM kb_articles WHERE is_published = TRUE ORDER BY title LIMIT 100",
+            "SELECT id, title, category, excerpt, author, created_at, views, helpful_yes, helpful_no FROM kb_articles WHERE is_published = TRUE ORDER BY created_at DESC, id DESC LIMIT 100",
         )
         .fetch_all(&state.db)
         .await?
     } else {
         let pat = format!("%{}%", q);
         sqlx::query_as::<_, KbSummary>(
-            "SELECT id, title, category, excerpt, views, helpful_yes, helpful_no
+            "SELECT id, title, category, excerpt, author, created_at, views, helpful_yes, helpful_no
              FROM kb_articles
              WHERE is_published = TRUE AND (title ILIKE $1 OR excerpt ILIKE $1 OR body ILIKE $1)
-             ORDER BY title LIMIT 100",
+             ORDER BY created_at DESC, id DESC LIMIT 100",
         )
         .bind(pat)
         .fetch_all(&state.db)
@@ -146,7 +150,7 @@ pub async fn kb_suggest(
     }
     let pat = format!("%{}%", q);
     let rows = sqlx::query_as::<_, KbSummary>(
-        "SELECT id, title, category, excerpt, views, helpful_yes, helpful_no
+        "SELECT id, title, category, excerpt, author, created_at, views, helpful_yes, helpful_no
          FROM kb_articles
          WHERE is_published = TRUE AND (title ILIKE $1 OR excerpt ILIKE $1)
          ORDER BY views DESC LIMIT 4",
@@ -165,7 +169,7 @@ pub async fn kb_show(
     let article = sqlx::query_as::<_, KbDetail>(
         "UPDATE kb_articles SET views = views + 1
          WHERE id = $1 AND is_published = TRUE
-         RETURNING id, title, category, excerpt, body, views, helpful_yes, helpful_no, updated_at",
+         RETURNING id, title, category, excerpt, body, author, created_at, views, helpful_yes, helpful_no, updated_at",
     )
     .bind(id)
     .fetch_optional(&state.db)
@@ -210,6 +214,7 @@ pub struct SubmitTicketPayload {
     pub requester_phone: Option<String>,
     pub requester_identifier: Option<String>,
     pub location: Option<String>,
+    pub reporter_type: Option<String>,
     pub asset_id: Option<i64>,
     pub privacy_consent: bool,
     pub website: Option<String>,
@@ -253,7 +258,7 @@ pub async fn submit_ticket(
             u.full_name.clone(),
             u.email.to_lowercase(),
             Some(u.id),
-            if u.role == "lecturer" { "dosen" } else { "umum" },
+            "umum",
         ),
         None => {
             let n = payload.requester_name.as_deref().map(str::trim).unwrap_or("");
@@ -261,7 +266,7 @@ pub async fn submit_ticket(
             if n.chars().count() < 3 || !e.contains('@') {
                 return Err(AppError::BadRequest("Nama lengkap dan email wajib diisi.".to_string()));
             }
-            (n.to_string(), e, None, "umum")
+            (n.to_string(), e, None, if payload.reporter_type.as_deref() == Some("dosen") { "dosen" } else { "umum" })
         }
     };
 
@@ -511,7 +516,7 @@ pub async fn track_reply(
     }
     log_ticket_event(&state.db, ticket_id, &req_name, "reply", Some("Balasan")).await;
 
-    for staff_email in notifier::staff_emails(&state.db).await {
+    for staff_email in notifier::assignee_or_staff_emails(&state.db, ticket_id).await {
         notifier::send_async(
             state.config.clone(),
             staff_email,
@@ -550,6 +555,9 @@ pub async fn track_close(
     }
     if status == "closed" || status == "spam" {
         return Err(AppError::BadRequest("Tiket sudah ditutup.".to_string()));
+    }
+    if status == "review" {
+        return Err(AppError::BadRequest("Perbaikan sedang diperiksa Admin. Coba lagi setelah disetujui.".to_string()));
     }
 
     sqlx::query(

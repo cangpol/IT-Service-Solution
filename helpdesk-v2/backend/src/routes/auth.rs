@@ -1,10 +1,9 @@
 use crate::{
     error::AppError,
     services::auth::{
-        client_ip, hash_password, hash_token, is_login_locked, new_session_token, record_login_attempt,
+        client_ip, hash_token, is_login_locked, new_session_token, record_login_attempt,
         verify_password, AuthUser,
     },
-    services::notifier,
     state::AppState,
 };
 use axum::{
@@ -21,16 +20,6 @@ use std::net::SocketAddr;
 #[derive(Deserialize)]
 pub struct LoginPayload {
     pub email: String,
-    pub password: String,
-}
-
-#[derive(Deserialize)]
-pub struct RegisterPayload {
-    pub full_name: String,
-    pub identifier: String,
-    pub department: String,
-    pub email: String,
-    pub phone: Option<String>,
     pub password: String,
 }
 
@@ -118,125 +107,6 @@ pub async fn me(user: AuthUser) -> Json<AuthUser> {
     Json(user)
 }
 
-pub async fn register_mahasiswa(
-    State(state): State<AppState>,
-    Json(payload): Json<RegisterPayload>,
-) -> Result<impl IntoResponse, AppError> {
-    if payload.full_name.trim().len() < 3 || payload.identifier.trim().len() < 4 || payload.password.len() < 10 {
-        return Err(AppError::BadRequest(
-            "Nama, NIM, dan password (minimal 10 karakter) wajib diisi dengan benar.".to_string(),
-        ));
-    }
-
-    let email = payload.email.trim().to_lowercase();
-    if !state.config.campus_email_domains.is_empty() {
-        let domain = email.rsplit('@').next().unwrap_or("");
-        if !state.config.campus_email_domains.iter().any(|d| d == domain) {
-            return Err(AppError::BadRequest(format!(
-                "Gunakan email kampus ({}) untuk mendaftar.",
-                state.config.campus_email_domains.join(" / ")
-            )));
-        }
-    }
-
-    let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE LOWER(email) = $1")
-        .bind(&email)
-        .fetch_one(&state.db)
-        .await?;
-    if exists > 0 {
-        return Err(AppError::BadRequest("Email sudah terdaftar.".to_string()));
-    }
-
-    if state.config.smtp_host.is_none() {
-        return Err(AppError::BadRequest(
-            "Pendaftaran mandiri belum tersedia. Masuk dengan Microsoft Office 365 atau hubungi Biro IT.".to_string(),
-        ));
-    }
-
-    sqlx::query("DELETE FROM pending_registrations WHERE expires_at < NOW()")
-        .execute(&state.db)
-        .await?;
-    let recent: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pending_registrations WHERE email = $1")
-        .bind(&email)
-        .fetch_one(&state.db)
-        .await?;
-    if recent >= 3 {
-        return Err(AppError::TooManyRequests(
-            "Tautan verifikasi sudah dikirim beberapa kali. Periksa email Anda atau coba lagi besok.".to_string(),
-        ));
-    }
-
-    let (raw_token, token_hash) = new_session_token();
-    sqlx::query(
-        "INSERT INTO pending_registrations (token_hash, email, password_hash, full_name, identifier, department, phone, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-    )
-    .bind(&token_hash)
-    .bind(&email)
-    .bind(hash_password(&payload.password)?)
-    .bind(payload.full_name.trim())
-    .bind(payload.identifier.trim())
-    .bind(payload.department.trim())
-    .bind(payload.phone.as_deref().map(str::trim).filter(|s| !s.is_empty()))
-    .bind(Utc::now() + Duration::hours(24))
-    .execute(&state.db)
-    .await?;
-
-    notifier::send_async(
-        state.config.clone(),
-        email,
-        "Verifikasi email pendaftaran IT Helpdesk".to_string(),
-        format!(
-            "Buka tautan berikut lalu tekan tombol verifikasi (berlaku 24 jam):\n{}/verifikasi-email?token={}\n\nAbaikan email ini bila Anda tidak mendaftar.\n\nIT Helpdesk UPITRA",
-            state.config.frontend_url.trim_end_matches('/'),
-            raw_token
-        ),
-    );
-
-    Ok(Json(json!({ "message": "Tautan verifikasi telah dikirim ke email kampus Anda." })))
-}
-
-#[derive(Deserialize)]
-pub struct VerifyEmailPayload {
-    pub token: String,
-}
-
-pub async fn verify_email(
-    State(state): State<AppState>,
-    Json(payload): Json<VerifyEmailPayload>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    let invalid = || AppError::BadRequest("Tautan verifikasi tidak valid atau kedaluwarsa.".to_string());
-    let mut tx = state.db.begin().await?;
-    let email: String = sqlx::query_scalar(
-        "SELECT email FROM pending_registrations WHERE token_hash = $1 AND expires_at > NOW()",
-    )
-    .bind(hash_token(payload.token.trim()))
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or_else(invalid)?;
-
-    // Username = email: dijamin unik tanpa perlu mencari nomor urut.
-    let created = sqlx::query(
-        "INSERT INTO users (username, email, password_hash, full_name, identifier, department, phone, role, is_active)
-         SELECT LEFT(email, 60), email, password_hash, full_name, identifier, department, phone, 'user', TRUE
-         FROM pending_registrations WHERE token_hash = $1
-         ON CONFLICT DO NOTHING",
-    )
-    .bind(hash_token(payload.token.trim()))
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query("DELETE FROM pending_registrations WHERE email = $1")
-        .bind(&email)
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await?;
-
-    if created.rows_affected() == 0 {
-        return Err(AppError::BadRequest("Email sudah terdaftar. Silakan masuk.".to_string()));
-    }
-    Ok(Json(json!({ "message": "Email terverifikasi. Silakan masuk." })))
-}
-
 pub async fn sso_status(State(state): State<AppState>) -> Json<serde_json::Value> {
     let enabled = state.config.m365_client_id.is_some() && state.config.m365_client_secret.is_some();
     Json(json!({ "office365_enabled": enabled }))
@@ -290,11 +160,8 @@ struct MsTokenResponse {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct MsGraphUser {
-    display_name: Option<String>,
     mail: Option<String>,
     user_principal_name: Option<String>,
-    department: Option<String>,
-    mobile_phone: Option<String>,
 }
 
 pub async fn office365_callback(
@@ -369,7 +236,7 @@ pub async fn office365_callback(
         .map_err(|e| AppError::Internal(format!("Respon token Office 365 tidak valid: {}", e)))?;
 
     let me_res = http
-        .get("https://graph.microsoft.com/v1.0/me?$select=displayName,mail,userPrincipalName,department,mobilePhone")
+        .get("https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName")
         .bearer_auth(&ms_token.access_token)
         .send()
         .await
@@ -403,48 +270,14 @@ pub async fn office365_callback(
         }
     }
 
-    let existing: Option<(i64, bool)> = sqlx::query_as(
-        "SELECT id, is_active FROM users WHERE LOWER(email) = $1",
+    // SSO hanya untuk akun pengelola yang sudah dibuat Admin; tidak membuat akun baru.
+    let user_id: i64 = sqlx::query_scalar(
+        "SELECT id FROM users WHERE LOWER(email) = $1 AND is_active = TRUE AND role IN ('superadmin', 'admin', 'technician')",
     )
     .bind(&email)
     .fetch_optional(&state.db)
-    .await?;
-
-    let user_id = match existing {
-        Some((id, true)) => id,
-        Some((_, false)) => {
-            return Err(AppError::Forbidden("Akun Anda dinonaktifkan. Hubungi administrator.".to_string()));
-        }
-        None => {
-            let full_name = ms_user
-                .display_name
-                .filter(|s| !s.trim().is_empty())
-                .unwrap_or_else(|| email.split('@').next().unwrap_or("Mahasiswa").to_string());
-            let base_uname: String = email
-                .split('@')
-                .next()
-                .unwrap_or("sso")
-                .chars()
-                .filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '_' || *c == '-')
-                .collect();
-            let uname = format!("{}_{}", if base_uname.is_empty() { "sso" } else { &base_uname }, Utc::now().timestamp() % 10000);
-            let random_pw = new_session_token().0;
-            let pw_hash = hash_password(&random_pw)?;
-
-            sqlx::query_scalar(
-                "INSERT INTO users (username, email, password_hash, full_name, department, phone, role, is_active)
-                 VALUES ($1, $2, $3, $4, $5, $6, 'user', TRUE) RETURNING id",
-            )
-            .bind(uname)
-            .bind(&email)
-            .bind(pw_hash)
-            .bind(full_name.trim())
-            .bind(ms_user.department.as_deref().map(str::trim))
-            .bind(ms_user.mobile_phone.as_deref().map(str::trim))
-            .fetch_one(&state.db)
-            .await?
-        }
-    };
+    .await?
+    .ok_or_else(|| AppError::Forbidden("Akun ini belum terdaftar sebagai pengelola helpdesk. Hubungi Admin.".to_string()))?;
 
     let (raw_token, token_hash) = new_session_token();
     let expires = Utc::now() + Duration::days(7);

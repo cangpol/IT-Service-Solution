@@ -8,7 +8,8 @@ import Suggestions from '../components/Suggestions'
 import { useAuth } from '../context/AuthContext'
 
 export default function SubmitPage() {
-  const { user, isLecturer } = useAuth()
+  const { user } = useAuth()
+  const [reporterType, setReporterType] = useState('umum')
   const { data: home } = useQuery<HomeData>({
     queryKey: ['home'],
     queryFn: () => apiFetch<HomeData>('/api/home'),
@@ -65,6 +66,7 @@ export default function SubmitPage() {
           urgency,
           asset_id: assetId ? Number(assetId) : null,
           location: location || null,
+          reporter_type: reporterType,
           requester_name: user ? null : reqName,
           requester_email: user ? null : reqEmail,
           requester_identifier: reqIdent || null,
@@ -109,8 +111,7 @@ export default function SubmitPage() {
       <div className="card">
         <Announcements items={home?.announcements} />
         <Suggestions />
-        {isLecturer && <span className="badge">Laporan Dosen</span>}
-        <h1>{isLecturer ? 'Lapor Kendala IT' : 'Buat Tiket Pengaduan'}</h1>
+        <h1>Buat Tiket Pengaduan</h1>
         {error && <div className="alert error">{error}</div>}
         {user && <div className="alert">Dikirim sebagai <b>{user.full_name}</b> ({user.email}).</div>}
         <form onSubmit={handleSubmit}>
@@ -124,6 +125,15 @@ export default function SubmitPage() {
                 <label>Email *</label>
                 <input type="email" required value={reqEmail} onChange={(e) => setReqEmail(e.target.value)} />
               </div>
+            </div>
+          )}
+          {!user && (
+            <div className="field">
+              <label htmlFor="reporter_type">Anda melapor sebagai</label>
+              <select id="reporter_type" value={reporterType} onChange={(e) => setReporterType(e.target.value)}>
+                <option value="umum">Mahasiswa / Tamu</option>
+                <option value="dosen">Dosen / Tenaga Kependidikan</option>
+              </select>
             </div>
           )}
           <div className="grid g2">
@@ -184,7 +194,7 @@ export default function SubmitPage() {
               <div className="small muted" style={{ marginTop: 6 }}>
                 Panduan terkait:{' '}
                 {suggestions.map((s, i) => (
-                  <span key={s.id}>{i > 0 && ' · '}<Link to={`/kb?id=${s.id}`}>{s.title}</Link></span>
+                  <span key={s.id}>{i > 0 && ' · '}<Link to={`/blog?id=${s.id}`}>{s.title}</Link></span>
                 ))}
               </div>
             )}
@@ -206,7 +216,7 @@ export default function SubmitPage() {
       <aside className="card">
         <h3>Panduan Populer</h3>
         {home?.articles.map((a) => (
-          <p key={a.id} className="small"><Link to={`/kb?id=${a.id}`}>{a.title}</Link></p>
+          <p key={a.id} className="small"><Link to={`/blog?id=${a.id}`}>{a.title}</Link></p>
         ))}
       </aside>
     </div>

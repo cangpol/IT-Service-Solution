@@ -37,7 +37,7 @@
 
 Catatan keamanan:
 - SSO hanya aktif bila `M365_TENANT_ID` berisi ID tenant kampus. `common` ditolak.
-- Pendaftaran mandiri mahasiswa butuh SMTP (verifikasi email). Tanpa SMTP, masuk lewat SSO atau akun buatan Admin.
+- SSO hanya untuk akun pengelola yang sudah dibuat Admin; tidak membuat akun baru. Penerusan permintaan laptop lewat email butuh SMTP.
 - Backend mempercaya `X-Real-IP` hanya dari proxy di jaringan lokal. Jangan buka port 8080 ke publik.
 
 ## Tes
@@ -48,21 +48,24 @@ BASE_URL=http://127.0.0.1:8080 ADMIN_PASSWORD=... python3 tests/smoke.py
 ```
 
 ## Peran (RBAC)
+Hanya pengelola yang punya akun. Pelapor dan pemohon laptop memakai nomor + kode lacak.
+
 | Peran (`users.role`) | Akses |
 |---|---|
-| Mahasiswa (`user`) | Tiket miliknya |
-| Dosen/Tendik (`lecturer`) | Tiket miliknya + **Permintaan Laptop** (`/laptop`) |
-| Teknisi (`technician`) | Semua tiket, Problem (RCA), laporan |
-| Admin (`admin`) | Teknisi + katalog, aset, pengguna (kecuali akun Admin/Superadmin), audit, **verifikasi & persetujuan permintaan laptop** |
-| Superadmin (`superadmin`) | Semua hak Admin + mengelola akun Admin/Superadmin + **Penandatangan Surat** (Kepala Biro IT) |
+| Teknisi (`technician`) | Dashboard, tiket, Problem (RCA), laporan |
+| Admin (`admin`) | Teknisi + persetujuan perbaikan, permintaan laptop, master spesifikasi, katalog, aset, artikel, pengguna (kecuali akun Admin/Superadmin), audit |
+| Superadmin (`superadmin`) | Semua hak Admin + mengelola akun Admin/Superadmin + **Penandatangan Surat** |
 
-Migrasi `0004_rbac_laptop_requests.sql` otomatis menjadikan admin pertama (id terkecil) sebagai Superadmin. Minimal satu Superadmin aktif selalu dijaga.
+Migrasi `0006` menonaktifkan akun Dosen/Mahasiswa lama (tidak dihapus). Minimal satu Superadmin aktif selalu dijaga.
+
+## Persetujuan perbaikan
+Kategori bertanda **Perlu persetujuan Admin** (menu Kategori & SLA; bawaan: kategori internet, Wi-Fi, website): saat Teknisi menandai "Sudah diperbaiki", tiket menjadi **Menunggu persetujuan Admin** dan jam SLA berhenti. Admin menyetujui atau mengembalikan dengan catatan.
 
 ## Permintaan laptop & surat rekomendasi
-1. Dosen/Tendik mengisi form di `/laptop/new` (status kepegawaian, unit, kebutuhan, **alasan** min. 30 karakter, perangkat saat ini, tanggal dibutuhkan).
-2. Admin membuka **Permintaan Laptop** (`/admin/laptop`), memilih paket spesifikasi acuan (Standar/Menengah/Tinggi/Kustom, semua kolom bisa diubah), lalu **Simpan spesifikasi**, **Setujui**, atau **Tolak** (wajib alasan). Pemohon mendapat email.
-3. Setelah disetujui, Dosen/Tendik mengunduh **surat rekomendasi PDF** (nomor `001/REK-LPT/BTI/XII/2026`) berisi data pemohon, alasan, spesifikasi minimum, watermark **DISETUJUI**, **gambar tanda tangan Kepala Biro IT**, dan **QR** untuk diserahkan ke procurement.
-4. Procurement memindai QR, yang membuka `/verifikasi/{kode}` untuk memastikan surat asli.
+1. Dosen/Tendik mengisi form publik di `/laptop` dengan email kampus, lalu mendapat nomor dan kode lacak.
+2. Admin membuka **Permintaan Laptop** (`/admin/laptop`), memilih spesifikasi dari **master data** (`/admin/laptop-specs`, semua kolom bisa diubah), lalu **Simpan**, **Setujui**, atau **Tolak** (wajib alasan). Pemohon mendapat email.
+3. Admin bisa **meneruskan** ringkasan permintaan (beserta surat bila disetujui) ke alamat email mana pun.
+4. Pemohon memantau di `/laptop/lacak` dan mengunduh **surat rekomendasi PDF** berisi spesifikasi, tanda tangan Kepala Biro IT, dan **QR** untuk verifikasi di `/verifikasi/{kode}`.
 
 Sebelum persetujuan pertama, Superadmin wajib mengisi **Penandatangan Surat** (`/admin/letter-settings`): nama & NIP Kepala Biro IT, jabatan, unggah gambar tanda tangan (PNG transparan disarankan), kop, kota, kode nomor surat, dan tujuan surat. Identitas penandatangan disalin ke setiap surat saat disetujui, jadi pergantian Kepala Biro tidak mengubah surat lama. Gambar tanda tangan disimpan di `UPLOAD_DIR/signatures/`.
 

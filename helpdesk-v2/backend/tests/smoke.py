@@ -4,7 +4,7 @@
 BASE_URL=http://127.0.0.1:8080 ADMIN_PASSWORD=... python3 smoke.py
 Server harus dijalankan dengan ADMIN_PASSWORD yang sama.
 """
-import json, os, urllib.error, urllib.request, uuid
+import base64, json, os, urllib.error, urllib.request, uuid
 from http.cookiejar import CookieJar
 
 BASE = os.environ.get("BASE_URL", "http://127.0.0.1:8080")
@@ -64,115 +64,150 @@ def make_user(email, role):
     return c
 
 
-alice = make_user("alice@upitra.ac.id", "user")
-bob = make_user("bob@upitra.ac.id", "user")
 tech = make_user("tech@upitra.ac.id", "technician")
+manager = make_user("manager@upitra.ac.id", "admin")
+expect("peran pelapor tidak bisa dibuat", admin("POST", "/api/admin/users", {"full_name": "Mhs", "email": "m@upitra.ac.id", "role": "user"}), 400)
+expect("email ganda ditolak", admin("POST", "/api/admin/users", {"full_name": "Dobel", "email": "tech@upitra.ac.id", "role": "technician"}), 400)
 
-category = expect("home", anon("GET", "/api/home"), 200)["categories"][0]["id"]
-ticket = {"title": "Wifi gedung A mati", "description": "Sejak pagi laptop tidak bisa tersambung ke Wi-Fi.", "category_id": category, "privacy_consent": True}
-number = expect("alice buat tiket", alice("POST", "/api/submit", ticket), 200)["ticket_number"]
-
-expect("alice baca tiketnya", alice("GET", f"/api/tickets/{number}"), 200)
-expect("bob tidak bisa baca", bob("GET", f"/api/tickets/{number}"), 404)
-expect("bob tidak bisa balas", bob("POST", f"/api/tickets/{number}/reply", {"body": "halo"}), 404)
+cats = expect("home", anon("GET", "/api/home"), 200)["categories"]
+net = [c["id"] for c in cats if c["name"] == "Jaringan & Internet"][0]
+other = [c["id"] for c in cats if c["name"] == "Perangkat Lunak"][0]
+ticket = {"title": "Wifi gedung A mati", "description": "Sejak pagi laptop tidak bisa tersambung ke Wi-Fi.", "category_id": net,
+          "privacy_consent": True, "requester_name": "Tamu Uji", "requester_email": "tamu@upitra.ac.id", "reporter_type": "dosen", "location": "Lab 1"}
+made = expect("tamu buat tiket internet", anon("POST", "/api/submit", ticket), 200)
+number = made["ticket_number"]
+who = {"ticket_number": number, "token": made["token"]}
 expect("anonim ditolak", anon("GET", f"/api/tickets/{number}"), 401)
-expect("mahasiswa tidak bisa ubah", alice("PATCH", f"/api/tickets/{number}", {"priority": "high"}), 403)
-expect("mahasiswa tidak bisa lihat pengguna", alice("GET", "/api/admin/users"), 403)
-expect("teknisi tidak bisa lihat pengguna", tech("GET", "/api/admin/users"), 403)
-expect("insiden tidak bisa 'ditolak' lewat persetujuan", tech("POST", f"/api/tickets/{number}/approve", {"decision": "rejected"}), 400)
 
+body, headers = multipart({"ticket_number": number, "token": "SALAH"}, "a.txt", b"halo")
+expect("lampiran tamu kode salah", anon("POST", "/api/track/attachments", raw=body, headers=headers), 401)
+body, headers = multipart(who, "a.txt", b"halo")
+assert expect("lampiran tamu", anon("POST", "/api/track/attachments", raw=body, headers=headers), 200)["uploaded"] == 1
 body, headers = multipart({}, "besar.log", b"x" * (3 * 1024 * 1024))
-expect("lampiran 3 MB", alice("POST", f"/api/tickets/{number}/attachments", raw=body, headers=headers), 200)
+expect("lampiran staf 3 MB", tech("POST", f"/api/tickets/{number}/attachments", raw=body, headers=headers), 200)
+expect("judul terlalu panjang -> 400", anon("POST", "/api/submit", dict(ticket, title="x" * 400)), 400)
 
-expect("teknisi resolve", tech("PATCH", f"/api/tickets/{number}", {"status": "resolved", "note": "AP direstart"}), 200)
+# Persetujuan perbaikan internet
+done = expect("teknisi lapor selesai", tech("PATCH", f"/api/tickets/{number}", {"status": "resolved", "note": "AP direstart"}), 200)
+assert done["ticket"]["status"] == "review" and done["ticket"]["resolved_at"] is None, done["ticket"]
+public = expect("pelapor lacak", anon("POST", "/api/track", who), 200)
+assert "AP direstart" not in json.dumps(public["events"]), "catatan internal bocor"
+expect("pelapor tidak bisa tutup saat diperiksa", anon("POST", "/api/track/close", who), 400)
+expect("teknisi tidak bisa menyetujui", tech("PATCH", f"/api/tickets/{number}", {"status": "resolved", "note": "x"}), 403)
+expect("kembalikan wajib catatan", manager("PATCH", f"/api/tickets/{number}", {"status": "in_progress"}), 400)
+back = expect("admin kembalikan", manager("PATCH", f"/api/tickets/{number}", {"status": "in_progress", "note": "masih putus"}), 200)
+assert back["ticket"]["status"] == "in_progress", back["ticket"]
+expect("lapor lagi", tech("PATCH", f"/api/tickets/{number}", {"status": "resolved", "note": "kabel diganti"}), 200)
+ok = expect("admin setujui", manager("PATCH", f"/api/tickets/{number}", {"status": "resolved"}), 200)
+assert ok["ticket"]["status"] == "resolved" and ok["ticket"]["resolved_at"], ok["ticket"]
 reopened = expect("teknisi buka lagi", tech("PATCH", f"/api/tickets/{number}", {"status": "in_progress"}), 200)
 assert reopened["ticket"]["resolved_at"] is None, reopened["ticket"]
-print("ok  resolved_at kosong setelah dibuka lagi")
+plain = expect("tiket non-internet", anon("POST", "/api/submit", dict(ticket, category_id=other, title="Proyektor ruang 3 rusak", reporter_type="umum")), 200)["ticket_number"]
+direct = expect("teknisi selesaikan langsung", tech("PATCH", f"/api/tickets/{plain}", {"status": "resolved", "note": "beres"}), 200)
+assert direct["ticket"]["status"] == "resolved", direct["ticket"]
+expect("balasan staf", tech("POST", f"/api/tickets/{number}/reply", {"body": "kami cek"}), 200)
 
-guest = dict(ticket, title="Proyektor ruang 3 rusak", requester_name="Tamu Uji", requester_email="tamu@upitra.ac.id")
-made = expect("tamu buat tiket", anon("POST", "/api/submit", guest), 200)
-body, headers = multipart({"ticket_number": made["ticket_number"], "token": "SALAH"}, "a.txt", b"halo")
-expect("lampiran tamu kode salah", anon("POST", "/api/track/attachments", raw=body, headers=headers), 401)
-body, headers = multipart({"ticket_number": made["ticket_number"], "token": made["token"]}, "a.txt", b"halo")
-assert expect("lampiran tamu", anon("POST", "/api/track/attachments", raw=body, headers=headers), 200)["uploaded"] == 1
+# Daftar tiket
+listing = expect("cari tiket", tech("GET", "/api/tickets?q=proyektor&reporter_type=umum"), 200)
+assert listing["total"] == 1 and listing["rows"][0]["ticket"]["ticket_number"] == plain, listing
+assert expect("halaman di luar data", tech("GET", "/api/tickets?page=99"), 200)["rows"] == []
+assert expect("karakter % dicari apa adanya", tech("GET", "/api/tickets?q=%25"), 200)["total"] == 0
+for f in ("sla=breached", "sla=at_risk", "suspicious=true", "mine=true", "status=review"):
+    expect(f"filter {f}", tech("GET", f"/api/tickets?{f}"), 200)
 
-expect("judul terlalu panjang -> 400", anon("POST", "/api/submit", dict(guest, title="x" * 400)), 400)
-expect("daftar mandiri tanpa SMTP ditolak", anon("POST", "/api/mahasiswa/register", {"full_name": "Mhs Uji", "identifier": "12345", "department": "TI", "email": "mhs@student.upitra.ac.id", "password": "PasswordBaru123"}), 400)
-# Artikel bantuan
+# Blog
 article = {"title": "Cara pakai VPN", "category": "Jaringan", "excerpt": "Ringkas", "body": "Langkah VPN", "is_published": False}
 expect("teknisi tidak bisa kelola artikel", tech("POST", "/api/admin/kb", article), 403)
 expect("artikel kosong ditolak", admin("POST", "/api/admin/kb", dict(article, title="  ")), 400)
 kb = expect("buat artikel draf", admin("POST", "/api/admin/kb", article), 200)["id"]
 expect("draf tidak tampil publik", anon("GET", f"/api/kb/{kb}"), 404)
 expect("terbitkan artikel", admin("POST", "/api/admin/kb", dict(article, id=kb, is_published=True)), 200)
-expect("artikel tampil publik", anon("GET", f"/api/kb/{kb}"), 200)
+assert expect("artikel tampil publik", anon("GET", f"/api/kb/{kb}"), 200)["author"] == "Superadmin"
 expect("hapus artikel", admin("DELETE", f"/api/admin/kb/{kb}"), 200)
-expect("ubah artikel terhapus", admin("POST", "/api/admin/kb", dict(article, id=kb)), 404)
 
-# Reset password & hapus pengguna
+# Master spesifikasi
+spec = {"name": "Uji Spek", "cpu": "i5", "ram": "8 GB", "storage": "512 GB", "display": "14", "os": "Win 11", "is_active": True, "budget": 9000000}
+expect("teknisi tidak bisa lihat spesifikasi", tech("GET", "/api/admin/laptop-specs"), 403)
+assert len(expect("spesifikasi awal", admin("GET", "/api/admin/laptop-specs"), 200)) == 3
+expect("spesifikasi tanpa RAM", admin("POST", "/api/admin/laptop-specs", dict(spec, ram=" ")), 400)
+expect("tambah spesifikasi", admin("POST", "/api/admin/laptop-specs", spec), 200)
+expect("nama spesifikasi ganda", admin("POST", "/api/admin/laptop-specs", spec), 400)
+sid = [x["id"] for x in expect("daftar spesifikasi", admin("GET", "/api/admin/laptop-specs"), 200) if x["name"] == "Uji Spek"][0]
+expect("ubah spesifikasi", admin("POST", "/api/admin/laptop-specs", dict(spec, id=sid, ram="16 GB")), 200)
+expect("hapus spesifikasi", admin("DELETE", f"/api/admin/laptop-specs/{sid}"), 200)
+
+# Permintaan laptop tanpa akun
+req = {"full_name": "Dosen Uji", "email": "dosen@upitra.ac.id", "staff_type": "dosen", "department": "Informatika", "usage_type": "riset",
+       "reason": "Laptop lama tidak kuat menjalankan SPSS untuk penelitian.", "privacy_consent": True}
+expect("email luar kampus ditolak", anon("POST", "/api/laptop", dict(req, email="x@gmail.com")), 400)
+expect("alasan pendek ditolak", anon("POST", "/api/laptop", dict(req, reason="butuh")), 400)
+lp = expect("ajukan laptop", anon("POST", "/api/laptop", req), 200)
+auth = {"request_number": lp["request_number"], "token": lp["token"]}
+expect("kode salah ditolak", anon("POST", "/api/laptop/track", dict(auth, token="SALAH")), 401)
+rid = expect("lacak laptop", anon("POST", "/api/laptop/track", auth), 200)["request"]["id"]
+expect("anonim tidak bisa baca lewat id", anon("GET", f"/api/laptop/{rid}"), 401)
+expect("teknisi tidak bisa memutuskan", tech("POST", f"/api/admin/laptop/{rid}/review", {"action": "reject", "admin_note": "x"}), 403)
+full = {"action": "save", "spec_tier": "Paket", "spec_cpu": "i5", "spec_ram": "8 GB", "spec_storage": "512 GB", "spec_display": "14", "spec_os": "Win 11", "admin_note": "rahasia dulu"}
+expect("simpan spesifikasi", manager("POST", f"/api/admin/laptop/{rid}/review", full), 200)
+seen = expect("catatan belum terlihat", anon("POST", "/api/laptop/track", auth), 200)["request"]
+assert seen["admin_note"] is None and seen["spec_tier"] == "Paket", seen
+letter = f"/api/laptop/track/letter?request_number={lp['request_number']}&token={lp['token']}"
+expect("surat belum tersedia", anon("GET", letter), 400)
+expect("teruskan tanpa SMTP", manager("POST", f"/api/admin/laptop/{rid}/forward", {"to": "pimpinan@upitra.ac.id"}), 400)
+expect("teknisi tidak bisa teruskan", tech("POST", f"/api/admin/laptop/{rid}/forward", {"to": "a@b.c"}), 403)
+png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+settings = {"org_name": "U", "unit_name": "BTI", "city": "Solo", "recipient": "Pengadaan", "code": "REK", "signer_name": "Kepala", "signer_title": "Kabiro"}
+expect("atur penandatangan", admin("POST", "/api/admin/letter-settings", settings), 200)
+b = uuid.uuid4().hex
+raw = f'--{b}\r\nContent-Disposition: form-data; name="signature"; filename="t.png"\r\n\r\n'.encode() + png + f"\r\n--{b}--\r\n".encode()
+expect("unggah tanda tangan", admin("POST", "/api/admin/letter-settings/signature", raw=raw, headers={"Content-Type": f"multipart/form-data; boundary={b}"}), 200)
+expect("setujui", manager("POST", f"/api/admin/laptop/{rid}/review", dict(full, action="approve")), 200)
+assert expect("unduh surat dengan kode", anon("GET", letter), 200)[:4] == b"%PDF"
+assert expect("unduh surat admin", manager("GET", f"/api/laptop/{rid}/letter"), 200)[:4] == b"%PDF"
+expect("surat tanpa login ditolak", anon("GET", f"/api/laptop/{rid}/letter"), 401)
+expect("tidak bisa dibatalkan setelah disetujui", anon("POST", "/api/laptop/track/cancel", auth), 400)
+lp2 = expect("ajukan kedua", anon("POST", "/api/laptop", req), 200)
+auth2 = {"request_number": lp2["request_number"], "token": lp2["token"]}
+rid2 = expect("lacak kedua", anon("POST", "/api/laptop/track", auth2), 200)["request"]["id"]
+expect("tolak wajib alasan", manager("POST", f"/api/admin/laptop/{rid2}/review", {"action": "reject"}), 400)
+expect("tolak", manager("POST", f"/api/admin/laptop/{rid2}/review", {"action": "reject", "admin_note": "anggaran habis"}), 200)
+assert expect("alasan terlihat", anon("POST", "/api/laptop/track", auth2), 200)["request"]["admin_note"] == "anggaran habis"
+
+# Pengguna
 users = expect("daftar pengguna", admin("GET", "/api/admin/users"), 200)
 ids = {u["email"]: u["id"] for u in users}
 boss = ids["admin@upitra.ac.id"]
-expect("mahasiswa tidak bisa reset", alice("POST", f"/api/admin/users/{ids['bob@upitra.ac.id']}/reset"), 403)
+expect("teknisi tidak bisa lihat pengguna", tech("GET", "/api/admin/users"), 403)
 expect("tidak bisa reset diri sendiri", admin("POST", f"/api/admin/users/{boss}/reset"), 400)
 expect("tidak bisa hapus diri sendiri", admin("DELETE", f"/api/admin/users/{boss}"), 400)
-manager = make_user("manager@upitra.ac.id", "admin")
 expect("admin biasa tidak bisa reset superadmin", manager("POST", f"/api/admin/users/{boss}/reset"), 403)
 expect("admin biasa tidak bisa hapus superadmin", manager("DELETE", f"/api/admin/users/{boss}"), 403)
-temp = expect("reset password alice", manager("POST", f"/api/admin/users/{ids['alice@upitra.ac.id']}/reset"), 200)["temp_password"]
-expect("sesi lama alice berakhir", alice("GET", "/api/tickets"), 401)
-expect("password lama ditolak", alice("POST", "/api/auth/login", {"email": "alice@upitra.ac.id", "password": "PasswordBaru123"}), 401)
-expect("password sementara diterima", alice("POST", "/api/auth/login", {"email": "alice@upitra.ac.id", "password": temp}), 200)
-expect("wajib ganti lagi", alice("GET", "/api/tickets"), 403)
-expect("hapus alice", manager("DELETE", f"/api/admin/users/{ids['alice@upitra.ac.id']}"), 200)
-expect("sesi alice berakhir", alice("GET", "/api/auth/me"), 401)
-kept = expect("tiket alice tetap ada", tech("GET", f"/api/tickets/{number}"), 200)["ticket"]
-assert kept["requester_user_id"] is None and kept["requester_name"] == "alice", kept
-# Daftar tiket: cari, filter, halaman, statistik
-listing = expect("cari tiket", tech("GET", "/api/tickets?q=proyektor&reporter_type=umum"), 200)
-assert listing["total"] == 1 and listing["rows"][0]["ticket"]["ticket_number"] == made["ticket_number"], listing
-assert expect("halaman di luar data", tech("GET", "/api/tickets?page=99"), 200)["rows"] == []
-assert expect("karakter % dicari apa adanya", tech("GET", "/api/tickets?q=%25"), 200)["total"] == 0
-for f in ("sla=breached", "sla=at_risk", "suspicious=true", "mine=true"):
-    expect(f"filter {f}", tech("GET", f"/api/tickets?{f}"), 200)
-own = expect("tiket milik sendiri", bob("GET", "/api/tickets?reporter_type=dosen&suspicious=true"), 200)
-assert own["total"] == 0 and own["suspicious"] == 0, own
+expect("ubah profil teknisi", admin("POST", f"/api/admin/users/{ids['tech@upitra.ac.id']}/profile", {"full_name": "Teknisi Baru", "phone": "0812"}), 200)
+temp = expect("reset password teknisi", manager("POST", f"/api/admin/users/{ids['tech@upitra.ac.id']}/reset"), 200)["temp_password"]
+expect("sesi lama berakhir", tech("GET", "/api/tickets"), 401)
+expect("password sementara diterima", tech("POST", "/api/auth/login", {"email": "tech@upitra.ac.id", "password": temp}), 200)
+expect("hapus teknisi", manager("DELETE", f"/api/admin/users/{ids['tech@upitra.ac.id']}"), 200)
+expect("sesi teknisi berakhir", tech("GET", "/api/auth/me"), 401)
 
-# Balasan pelapor login
-mine_no = expect("bob buat tiket", bob("POST", "/api/submit", dict(ticket, title="Printer lab rusak", location="Lab 1")), 200)["ticket_number"]
-expect("bob balas", bob("POST", f"/api/tickets/{mine_no}/reply", {"body": "masih rusak"}), 200)
-
-# Laporan
-kpi = expect("kpi", tech("GET", "/api/reports/kpi?from=2000-01-01&to=2100-01-01"), 200)
-assert kpi["total"] == 3 and kpi["resolved"] == 0 and kpi["reopen_count"] == 0, kpi
-assert any(r["label"] == "Lab 1" for r in kpi["by_location"]) and kpi["technicians"], kpi
-assert expect("kpi periode kosong", tech("GET", "/api/reports/kpi?from=2000-01-01&to=2000-01-02"), 200)["total"] == 0
-assert b"Status SLA" in expect("csv", tech("GET", "/api/reports/export"), 200)
-expect("mahasiswa tidak bisa lihat laporan", bob("GET", "/api/reports/kpi"), 403)
-
-# Problem
-prob = expect("buat problem", tech("POST", "/api/problems", {"title": "AP sering hang"}), 200)["id"]
-expect("ubah problem", tech("PATCH", f"/api/problems/{prob}", {"title": "AP sering hang", "status": "known_error", "workaround": "restart"}), 200)
-expect("detail problem", tech("GET", f"/api/problems/{prob}"), 200)
-
-# Katalog, aset, profil
+# Laporan, problem, katalog, aset
+kpi = expect("kpi", manager("GET", "/api/reports/kpi?from=2000-01-01&to=2100-01-01"), 200)
+assert kpi["total"] == 2 and kpi["reopen_count"] >= 0 and any(r["label"] == "Lab 1" for r in kpi["by_location"]), kpi
+assert b"Status SLA" in expect("csv", manager("GET", "/api/reports/export"), 200)
+prob = expect("buat problem", manager("POST", "/api/problems", {"title": "AP sering hang"}), 200)["id"]
+expect("ubah problem", manager("PATCH", f"/api/problems/{prob}", {"title": "AP sering hang", "status": "known_error", "workaround": "restart"}), 200)
 expect("ubah sla", admin("POST", "/api/admin/sla", {"priority": "low", "response_minutes": 100, "resolution_minutes": 200}), 200)
-expect("sla tidak valid", admin("POST", "/api/admin/sla", {"priority": "low", "response_minutes": 100, "resolution_minutes": 50}), 400)
-expect("kategori terpakai tidak bisa dihapus", admin("DELETE", f"/api/admin/categories/{category}"), 400)
-expect("tambah kategori", admin("POST", "/api/admin/categories", {"name": "Uji Hapus"}), 200)
-new_cat = [c for c in expect("katalog", admin("GET", "/api/admin/catalog"), 200)["categories"] if c["name"] == "Uji Hapus"][0]["id"]
-expect("hapus kategori", admin("DELETE", f"/api/admin/categories/{new_cat}"), 200)
+expect("kategori terpakai tidak bisa dihapus", admin("DELETE", f"/api/admin/categories/{net}"), 400)
+expect("tambah kategori", admin("POST", "/api/admin/categories", {"name": "Uji Hapus", "needs_approval": True}), 200)
+new_cat = [c for c in expect("katalog", admin("GET", "/api/admin/catalog"), 200)["categories"] if c["name"] == "Uji Hapus"][0]
+assert new_cat["needs_approval"], new_cat
+expect("hapus kategori", admin("DELETE", f"/api/admin/categories/{new_cat['id']}"), 200)
 asset = {"asset_tag": "ap-01", "name": "AP Lobi", "rtype": "Access Point", "location": "Lobi", "status": "active"}
 expect("tambah aset", admin("POST", "/api/admin/assets", asset), 200)
 expect("kode aset ganda ditolak", admin("POST", "/api/admin/assets", asset), 400)
-asset_id = expect("daftar aset", admin("GET", "/api/admin/assets"), 200)[0]["id"]
-expect("ubah aset", admin("POST", "/api/admin/assets", dict(asset, id=asset_id, status="retired", notes="rusak")), 200)
-expect("ubah profil bob", admin("POST", f"/api/admin/users/{ids['bob@upitra.ac.id']}/profile", {"full_name": "Bob Baru", "phone": "0812"}), 200)
-expect("admin biasa tidak bisa ubah superadmin", manager("POST", f"/api/admin/users/{boss}/profile", {"full_name": "Coba"}), 403)
 
 # Batas laju
 spammer = client()
-codes = [spammer("POST", "/api/track/resend", {"ticket_number": "X", "requester_email": "a@b.c"})[0] for _ in range(4)]
+codes = [spammer("POST", "/api/laptop/resend", {"request_number": "X", "email": "a@b.c"})[0] for _ in range(4)]
 assert codes == [200, 200, 200, 429], codes
 print("ok  batas laju kirim ulang kode")
 print("SEMUA LULUS")

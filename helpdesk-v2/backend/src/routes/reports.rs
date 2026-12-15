@@ -106,7 +106,7 @@ pub async fn reports_kpi(
 
     let (backlog, breached): (i64, i64) = sqlx::query_as(
         "SELECT COUNT(*), COUNT(*) FILTER (WHERE status IN ('open', 'in_progress') AND resolution_due_at < NOW())
-         FROM tickets WHERE status IN ('open', 'in_progress', 'pending')",
+         FROM tickets WHERE status IN ('open', 'in_progress', 'pending', 'review')",
     )
     .fetch_one(db)
     .await?;
@@ -128,7 +128,7 @@ pub async fn reports_kpi(
 
     let technicians: Vec<Technician> = sqlx::query_as(&format!(
         "SELECT u.full_name AS name,
-            COUNT(t.id) FILTER (WHERE t.status IN ('open', 'in_progress', 'pending')) AS active,
+            COUNT(t.id) FILTER (WHERE t.status IN ('open', 'in_progress', 'pending', 'review')) AS active,
             COUNT(t.resolved_at) FILTER (WHERE {IN_RANGE}) AS resolved,
             COUNT(t.id) FILTER (WHERE t.resolved_at <= t.resolution_due_at AND {IN_RANGE}) AS sla_met,
             (AVG(GREATEST(0, EXTRACT(EPOCH FROM (t.resolved_at - t.created_at)) - t.sla_paused_seconds))

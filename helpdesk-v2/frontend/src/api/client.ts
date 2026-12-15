@@ -1,11 +1,9 @@
-export type Role = 'superadmin' | 'admin' | 'technician' | 'lecturer' | 'user'
+export type Role = 'superadmin' | 'admin' | 'technician'
 
 export const ROLE_LABELS: Record<Role, string> = {
   superadmin: 'Superadmin',
   admin: 'Admin',
   technician: 'Teknisi',
-  lecturer: 'Dosen/Tendik',
-  user: 'Mahasiswa',
 }
 
 export interface User {
@@ -34,6 +32,8 @@ export interface KbArticle {
   title: string
   category: string
   excerpt: string
+  author?: string | null
+  created_at: string
   body?: string
   views: number
   helpful_yes: number
@@ -117,6 +117,7 @@ export interface TicketBundle {
   feedback?: { rating: number; comment?: string | null } | null
   sla: string
   transitions: string[]
+  needs_approval: boolean
   problem?: { id: number; problem_number: string; title: string; workaround?: string | null } | null
   asset?: { id: number; asset_tag: string; name: string; location: string } | null
   staff_list?: Array<{ id: number; full_name: string }>
@@ -224,23 +225,24 @@ export interface LaptopRequest {
   created_at: string
 }
 
-export interface SpecTier {
-  key: string
-  label: string
+export interface LaptopSpec {
+  id: number
+  name: string
   cpu: string
   ram: string
   storage: string
   display: string
-  gpu: string
+  gpu?: string | null
   os: string
-  other: string
+  other?: string | null
+  budget?: number | null
+  is_active: boolean
 }
 
 export interface LaptopMeta {
   statuses: Array<{ key: string; label: string }>
   staff_types: Array<{ key: string; label: string }>
   usage_types: Array<{ key: string; label: string }>
-  spec_tiers: SpecTier[]
 }
 
 export const LAPTOP_STATUS_LABELS: Record<string, string> = {
@@ -294,6 +296,7 @@ export const STATUS_LABELS: Record<string, string> = {
   open: 'Sedang diproses',
   in_progress: 'Sedang ditangani',
   pending: 'Menunggu pelapor/vendor',
+  review: 'Menunggu persetujuan Admin',
   resolved: 'Sudah diperbaiki',
   closed: 'Tiket selesai',
   spam: 'Ditolak (spam)',

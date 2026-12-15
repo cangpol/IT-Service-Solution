@@ -5,7 +5,6 @@
 
 use chrono::{DateTime, Datelike, FixedOffset, Utc};
 use rand::Rng;
-use serde::Serialize;
 use sqlx::PgPool;
 use std::collections::HashMap;
 
@@ -28,77 +27,12 @@ pub const USAGE_TYPES: [(&str, &str); 6] = [
     ("lainnya", "Lainnya"),
 ];
 
-#[derive(Serialize, Clone, Copy)]
-pub struct SpecTier {
-    pub key: &'static str,
-    pub label: &'static str,
-    pub cpu: &'static str,
-    pub ram: &'static str,
-    pub storage: &'static str,
-    pub display: &'static str,
-    pub gpu: &'static str,
-    pub os: &'static str,
-    pub other: &'static str,
-}
-
-/// Paket spesifikasi acuan; Admin bisa menyesuaikan setiap kolom.
-pub const SPEC_TIERS: [SpecTier; 4] = [
-    SpecTier {
-        key: "standar",
-        label: "Standar (administrasi & pengajaran)",
-        cpu: "Intel Core i5 / AMD Ryzen 5 generasi terbaru",
-        ram: "8 GB DDR4/DDR5",
-        storage: "SSD NVMe 512 GB",
-        display: "14 inci Full HD (1920x1080)",
-        gpu: "Grafis terintegrasi",
-        os: "Windows 11 Pro (lisensi resmi)",
-        other: "Wi-Fi 6, webcam HD, port HDMI & USB-C\nGaransi resmi minimal 2 tahun",
-    },
-    SpecTier {
-        key: "menengah",
-        label: "Menengah (riset & multitasking)",
-        cpu: "Intel Core i7 / AMD Ryzen 7 generasi terbaru",
-        ram: "16 GB DDR5",
-        storage: "SSD NVMe 512 GB - 1 TB",
-        display: "14-15,6 inci Full HD IPS",
-        gpu: "Grafis terintegrasi (Iris Xe / Radeon)",
-        os: "Windows 11 Pro (lisensi resmi)",
-        other: "Wi-Fi 6, webcam HD, port HDMI & USB-C\nGaransi resmi minimal 2 tahun",
-    },
-    SpecTier {
-        key: "tinggi",
-        label: "Tinggi (multimedia & pemrograman)",
-        cpu: "Intel Core i7/i9 / AMD Ryzen 7/9 seri H",
-        ram: "32 GB DDR5",
-        storage: "SSD NVMe 1 TB",
-        display: "15,6-16 inci QHD, 100% sRGB",
-        gpu: "GPU diskrit NVIDIA RTX 4060 8 GB atau setara",
-        os: "Windows 11 Pro (lisensi resmi)",
-        other: "Wi-Fi 6E, webcam HD, port HDMI & USB-C/Thunderbolt\nGaransi resmi minimal 2 tahun",
-    },
-    SpecTier {
-        key: "kustom",
-        label: "Kustom (isi manual)",
-        cpu: "",
-        ram: "",
-        storage: "",
-        display: "",
-        gpu: "",
-        os: "",
-        other: "",
-    },
-];
-
 pub fn label<'a>(list: &[(&'a str, &'a str)], key: &str) -> String {
     list.iter().find(|(k, _)| *k == key).map(|(_, v)| v.to_string()).unwrap_or_else(|| key.to_string())
 }
 
 pub fn is_key(list: &[(&str, &str)], key: &str) -> bool {
     list.iter().any(|(k, _)| *k == key)
-}
-
-pub fn tier_label(key: &str) -> Option<&'static str> {
-    SPEC_TIERS.iter().find(|t| t.key == key).map(|t| t.label)
 }
 
 pub fn is_open(status: &str) -> bool {

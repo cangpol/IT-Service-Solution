@@ -196,13 +196,13 @@ pub async fn get_catalog(
     user: AuthUser,
 ) -> Result<Json<serde_json::Value>, AppError> {
     require_admin(&user)?;
-    let categories: Vec<serde_json::Value> = sqlx::query_as::<_, (i64, String, Option<String>, bool)>(
-        "SELECT id, name, description, is_active FROM categories ORDER BY name",
+    let categories: Vec<serde_json::Value> = sqlx::query_as::<_, (i64, String, Option<String>, bool, bool)>(
+        "SELECT id, name, description, is_active, needs_approval FROM categories ORDER BY name",
     )
     .fetch_all(&state.db)
     .await?
     .into_iter()
-    .map(|(id, name, description, is_active)| json!({ "id": id, "name": name, "description": description, "is_active": is_active }))
+    .map(|(id, name, description, is_active, needs_approval)| json!({ "id": id, "name": name, "description": description, "is_active": is_active, "needs_approval": needs_approval }))
     .collect();
 
     let sla: Vec<serde_json::Value> = sqlx::query_as::<_, (String, i32, i32)>(
@@ -246,6 +246,7 @@ pub struct SaveCategoryPayload {
     pub name: String,
     pub description: Option<String>,
     pub is_active: Option<bool>,
+    pub needs_approval: Option<bool>,
 }
 
 pub async fn save_category(
@@ -259,18 +260,20 @@ pub async fn save_category(
     }
     let active = payload.is_active.unwrap_or(true);
     if let Some(id) = payload.id {
-        sqlx::query("UPDATE categories SET name = $1, description = $2, is_active = $3 WHERE id = $4")
+        sqlx::query("UPDATE categories SET name = $1, description = $2, is_active = $3, needs_approval = COALESCE($5, needs_approval) WHERE id = $4")
             .bind(payload.name.trim())
             .bind(payload.description.as_deref().map(str::trim))
             .bind(active)
             .bind(id)
+            .bind(payload.needs_approval)
             .execute(&state.db)
             .await?;
     } else {
-        sqlx::query("INSERT INTO categories (name, description, is_active) VALUES ($1, $2, $3)")
+        sqlx::query("INSERT INTO categories (name, description, is_active, needs_approval) VALUES ($1, $2, $3, $4)")
             .bind(payload.name.trim())
             .bind(payload.description.as_deref().map(str::trim))
             .bind(active)
+            .bind(payload.needs_approval.unwrap_or(false))
             .execute(&state.db)
             .await?;
     }
@@ -436,7 +439,7 @@ pub async fn delete_asset(State(state): State<AppState>, user: AuthUser, Path(id
 pub async fn list_users(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<AuthUser>>, AppError> {
     require_admin(&user)?;
     let rows = sqlx::query_as::<_, AuthUser>(
-        "SELECT id, username, email, full_name, identifier, department, phone, role, is_active, force_password_reset FROM users ORDER BY id",
+        "SELECT id, username, email, full_name, identifier, department, phone, role, is_active, force_password_reset FROM users WHERE role IN ('superadmin', 'admin', 'technician') ORDER BY id",
     )
     .fetch_all(&state.db)
     .await?;
@@ -465,9 +468,13 @@ pub async fn create_user(
     let pw_hash = crate::services::auth::hash_password(&temp_pw)?;
     let uname = email.split('@').next().unwrap_or("user").to_string();
 
-    sqlx::query(
+    let saved = sqlx::query(
         "INSERT INTO users (username, email, password_hash, full_name, identifier, department, role, is_active, force_password_reset, phone)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE, TRUE, $8)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE, TRUE, $8)
+         ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, full_name = EXCLUDED.full_name,
+            identifier = EXCLUDED.identifier, department = EXCLUDED.department, phone = EXCLUDED.phone, role = EXCLUDED.role,
+            is_active = TRUE, force_password_reset = TRUE, updated_at = NOW()
+         WHERE users.role IN ('user', 'lecturer')",
     )
     .bind(format!("{}_{}", uname, chrono::Utc::now().timestamp() % 10000))
     .bind(&email)
@@ -479,6 +486,9 @@ pub async fn create_user(
     .bind(payload.phone.as_deref().map(str::trim).filter(|s| !s.is_empty()))
     .execute(&state.db)
     .await?;
+    if saved.rows_affected() == 0 {
+        return Err(AppError::BadRequest("Email sudah terdaftar.".to_string()));
+    }
 
     let _ = sqlx::query("INSERT INTO audit_logs (actor_id, actor_name, action, target) VALUES ($1, $2, 'user.create', $3)")
         .bind(user.id)
@@ -614,7 +624,7 @@ pub async fn save_kb(
 
     let sql = match p.id {
         Some(_) => "UPDATE kb_articles SET title = $1, category = $2, excerpt = $3, body = $4, is_published = $5, updated_at = NOW() WHERE id = $6 RETURNING id",
-        None => "INSERT INTO kb_articles (title, category, excerpt, body, is_published) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+        None => "INSERT INTO kb_articles (title, category, excerpt, body, is_published, author) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
     };
     let mut query = sqlx::query_scalar::<_, i64>(sql)
         .bind(p.title.trim())
@@ -622,9 +632,10 @@ pub async fn save_kb(
         .bind(p.excerpt.trim())
         .bind(p.body.trim())
         .bind(p.is_published);
-    if let Some(id) = p.id {
-        query = query.bind(id);
-    }
+    query = match p.id {
+        Some(id) => query.bind(id),
+        None => query.bind(&user.full_name),
+    };
     let id = query
         .fetch_optional(&state.db)
         .await?

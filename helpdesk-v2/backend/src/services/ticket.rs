@@ -10,13 +10,13 @@ pub const BUSINESS_END_HOUR: u32 = 16;
 pub const PRIORITIES: &[&str] = &["low", "medium", "high", "critical"];
 pub const TYPES: &[&str] = &["incident", "service_request"];
 pub const URGENCIES: &[&str] = &["low", "medium", "high"];
-pub const STATUSES: &[&str] = &["open", "in_progress", "pending", "resolved", "closed", "spam"];
 
 pub fn allowed_transitions(from: &str) -> &'static [&'static str] {
     match from {
         "open" => &["in_progress", "pending", "resolved", "spam"],
         "in_progress" => &["pending", "resolved", "spam"],
         "pending" => &["in_progress", "resolved", "spam"],
+        "review" => &["resolved", "in_progress", "spam"],
         "resolved" => &["closed", "in_progress"],
         "spam" => &["open"],
         _ => &[],

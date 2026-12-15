@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react'
-import { apiFetch, fmtDate, PRIORITY_LABELS, STATUS_LABELS, TicketBundle, uploadByToken } from '../api/client'
+import { apiFetch, fmtDate, PRIORITY_LABELS, STATUS_LABELS, TYPE_LABELS, TicketBundle, uploadByToken } from '../api/client'
 import AttachmentInput from '../components/AttachmentInput'
 
 export default function TrackPage() {
@@ -226,7 +226,7 @@ export default function TrackPage() {
 
         <aside className="card">
           <h3>Detail &amp; Riwayat</h3>
-          <p className="small"><b>Jenis:</b> {t.ticket_type}</p>
+          <p className="small"><b>Jenis:</b> {TYPE_LABELS[t.ticket_type] ?? t.ticket_type}</p>
           {bundle.asset && <p className="small"><b>Aset IT:</b> [{bundle.asset.asset_tag}] {bundle.asset.name}</p>}
           <p className="small"><b>Dibuat:</b> {fmtDate(t.created_at)}</p>
           <p className="small"><b>Respons pertama:</b> {fmtDate(t.first_response_at)}</p>

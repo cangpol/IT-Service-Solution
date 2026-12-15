@@ -1,13 +1,14 @@
-//! Permintaan laptop Dosen/Tendik, verifikasi & keputusan Admin, pengaturan penandatangan
+//! Permintaan laptop Dosen/Tendik (tanpa akun, pakai kode lacak), keputusan Admin, master spesifikasi, penandatangan
 //! (Superadmin), surat rekomendasi PDF, dan verifikasi keaslian publik.
 
 use crate::{
     error::AppError,
     services::{
-        auth::{require_admin, require_lecturer, require_superadmin, AuthUser},
+        auth::{require_admin, require_superadmin, AuthUser},
         laptop as svc,
         letter_pdf::{self, LetterData},
         notifier,
+        ticket::{hash_tracking_token, new_tracking_token, verify_tracking_token},
     },
     state::AppState,
 };
@@ -75,16 +76,6 @@ async fn find(db: &PgPool, id: i64) -> Result<LaptopRequest, AppError> {
         .ok_or_else(|| AppError::NotFound("Permintaan tidak ditemukan.".to_string()))
 }
 
-/// Pemilik permintaan, atau Admin/Superadmin. Selain itu 404 (tidak membocorkan keberadaan data).
-async fn find_visible(db: &PgPool, id: i64, user: &AuthUser) -> Result<LaptopRequest, AppError> {
-    let r = find(db, id).await?;
-    if r.user_id == Some(user.id) || user.is_admin() {
-        Ok(r)
-    } else {
-        Err(AppError::NotFound("Permintaan tidak ditemukan.".to_string()))
-    }
-}
-
 async fn audit(db: &PgPool, user: &AuthUser, action: &str, target: &str) {
     let _ = sqlx::query("INSERT INTO audit_logs (actor_id, actor_name, action, target) VALUES ($1, $2, $3, $4)")
         .bind(user.id)
@@ -114,27 +105,17 @@ pub async fn meta() -> Json<serde_json::Value> {
         "statuses": pairs(&svc::STATUSES),
         "staff_types": pairs(&svc::STAFF_TYPES),
         "usage_types": pairs(&svc::USAGE_TYPES),
-        "spec_tiers": svc::SPEC_TIERS,
     }))
 }
 
 // ---------------------------------------------------------------------------
-// Dosen/Tendik
+// Pemohon (tanpa login)
 // ---------------------------------------------------------------------------
-
-pub async fn list_mine(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<LaptopRequest>>, AppError> {
-    require_lecturer(&user)?;
-    let rows = sqlx::query_as::<_, LaptopRequest>(&format!(
-        "SELECT {SELECT_COLS} FROM laptop_requests WHERE user_id = $1 ORDER BY id DESC LIMIT 100"
-    ))
-    .bind(user.id)
-    .fetch_all(&state.db)
-    .await?;
-    Ok(Json(rows))
-}
 
 #[derive(Deserialize)]
 pub struct CreatePayload {
+    pub full_name: String,
+    pub email: String,
     pub staff_type: String,
     pub department: String,
     pub identifier: Option<String>,
@@ -142,14 +123,26 @@ pub struct CreatePayload {
     pub reason: String,
     pub current_device: Option<String>,
     pub needed_by: Option<String>,
+    pub privacy_consent: bool,
+    pub website: Option<String>,
 }
 
-pub async fn create(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Json(p): Json<CreatePayload>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    require_lecturer(&user)?;
+pub async fn create(State(state): State<AppState>, Json(p): Json<CreatePayload>) -> Result<Json<serde_json::Value>, AppError> {
+    if p.website.as_deref().is_some_and(|s| !s.is_empty()) {
+        return Ok(Json(json!({ "request_number": "LPT-0000-0000", "token": "IGNORED" })));
+    }
+    if !p.privacy_consent {
+        return Err(AppError::BadRequest("Anda harus menyetujui pemrosesan data pribadi sesuai UU PDP.".to_string()));
+    }
+    let name = clean(&Some(p.full_name.clone()), 120)?
+        .filter(|n| n.chars().count() >= 3)
+        .ok_or_else(|| AppError::BadRequest("Nama lengkap wajib diisi.".to_string()))?;
+    let email = p.email.trim().to_lowercase();
+    let domain = email.rsplit_once('@').map(|(_, d)| d).unwrap_or("");
+    let domains = &state.config.campus_email_domains;
+    if domain.is_empty() || email.len() > 190 || (!domains.is_empty() && !domains.iter().any(|d| d == domain)) {
+        return Err(AppError::BadRequest(format!("Gunakan email kampus ({}).", domains.join(" / "))));
+    }
     if !svc::is_key(&svc::STAFF_TYPES, &p.staff_type) {
         return Err(AppError::BadRequest("Status kepegawaian tidak valid.".to_string()));
     }
@@ -177,8 +170,9 @@ pub async fn create(
         }
         None => None,
     };
-    let identifier = clean(&p.identifier, 40)?.or(user.identifier.clone());
+    let identifier = clean(&p.identifier, 40)?;
     let current_device = clean(&p.current_device, 255)?;
+    let token = new_tracking_token();
 
     // Nomor permintaan berurutan per tahun: LPT-2026-0001 (dikunci agar tidak bentrok).
     let (year, _) = svc::now_year_month();
@@ -195,14 +189,13 @@ pub async fn create(
     let number = format!("{prefix}{n:04}");
 
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO laptop_requests (request_number, user_id, requester_name, requester_email, requester_identifier, department,
-            staff_type, usage_type, reason, current_device, needed_by, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'submitted') RETURNING id",
+        "INSERT INTO laptop_requests (request_number, requester_name, requester_email, requester_identifier, department,
+            staff_type, usage_type, reason, current_device, needed_by, status, tracking_token_hash)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'submitted', $11) RETURNING id",
     )
     .bind(&number)
-    .bind(user.id)
-    .bind(&user.full_name)
-    .bind(&user.email)
+    .bind(&name)
+    .bind(&email)
     .bind(identifier)
     .bind(&department)
     .bind(&p.staff_type)
@@ -210,53 +203,110 @@ pub async fn create(
     .bind(&reason)
     .bind(current_device)
     .bind(needed_by)
+    .bind(hash_tracking_token(&token))
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
 
-    // Kabari Admin/Superadmin.
-    let admins: Vec<String> = sqlx::query_scalar("SELECT email FROM users WHERE role IN ('superadmin', 'admin') AND is_active = TRUE")
-        .fetch_all(&state.db)
-        .await
-        .unwrap_or_default();
-    let url = format!("{}/admin/laptop/{}", state.config.frontend_url.trim_end_matches('/'), id);
-    for to in admins {
+    let base = state.config.frontend_url.trim_end_matches('/');
+    notifier::send_async(
+        state.config.clone(),
+        email,
+        format!("[{number}] Permintaan laptop diterima"),
+        format!("Halo {name},\n\nPermintaan Anda diterima.\nNomor: {number}\nKode lacak: {token}\nPantau di {base}/laptop/lacak\n\nIT Helpdesk UPITRA"),
+    );
+    for to in notifier::admin_emails(&state.db).await {
         notifier::send_async(
             state.config.clone(),
             to,
-            format!("[Permintaan Laptop] {} - {}", number, user.full_name),
-            format!("Permintaan laptop baru dari {} ({}).\nVerifikasi spesifikasi dan putuskan di: {}\n\nIT Helpdesk UPITRA", user.full_name, department, url),
+            format!("[Permintaan Laptop] {number} - {name}"),
+            format!("Permintaan laptop baru dari {name} ({department}).\nPeriksa di: {base}/admin/laptop/{id}\n\nIT Helpdesk UPITRA"),
         );
     }
 
-    Ok(Json(json!({ "ok": true, "id": id, "request_number": number })))
+    Ok(Json(json!({ "request_number": number, "token": token })))
 }
 
-pub async fn show(State(state): State<AppState>, user: AuthUser, Path(id): Path<i64>) -> Result<Json<serde_json::Value>, AppError> {
-    let r = find_visible(&state.db, id, &user).await?;
-    let mut out = json!({ "request": r });
-    if user.is_admin() {
-        let settings = svc::letter_settings(&state.db).await?;
-        out["signer_ready"] = json!(svc::signer_ready(&settings, &state.config.upload_dir));
+#[derive(Deserialize)]
+pub struct TrackPayload {
+    pub request_number: String,
+    pub token: String,
+}
+
+/// Cari permintaan lewat nomor + kode lacak. Pesan gagal sama agar nomor tidak bisa ditebak-tebak.
+async fn find_by_token(db: &PgPool, number: &str, token: &str) -> Result<LaptopRequest, AppError> {
+    let denied = || AppError::Unauthorized("Nomor permintaan atau kode lacak tidak cocok.".to_string());
+    let row: Option<(i64, Option<String>)> = sqlx::query_as("SELECT id, tracking_token_hash FROM laptop_requests WHERE request_number = $1")
+        .bind(number.trim().to_uppercase())
+        .fetch_optional(db)
+        .await?;
+    match row {
+        Some((id, Some(hash))) if verify_tracking_token(&hash, token) => find(db, id).await,
+        _ => Err(denied()),
     }
-    Ok(Json(out))
 }
 
-pub async fn cancel(State(state): State<AppState>, user: AuthUser, Path(id): Path<i64>) -> Result<Json<serde_json::Value>, AppError> {
-    require_lecturer(&user)?;
-    let res = sqlx::query(
-        "UPDATE laptop_requests SET status = 'cancelled', updated_at = NOW()
-         WHERE id = $1 AND user_id = $2 AND status IN ('submitted', 'verified')",
-    )
-    .bind(id)
-    .bind(user.id)
-    .execute(&state.db)
-    .await?;
+/// Catatan Admin baru boleh dilihat pemohon setelah ada keputusan.
+fn public_view(mut r: LaptopRequest) -> Json<serde_json::Value> {
+    if !matches!(r.status.as_str(), "approved" | "rejected") {
+        r.admin_note = None;
+    }
+    Json(json!({ "request": r }))
+}
+
+pub async fn track(State(state): State<AppState>, Json(p): Json<TrackPayload>) -> Result<Json<serde_json::Value>, AppError> {
+    Ok(public_view(find_by_token(&state.db, &p.request_number, &p.token).await?))
+}
+
+pub async fn cancel(State(state): State<AppState>, Json(p): Json<TrackPayload>) -> Result<Json<serde_json::Value>, AppError> {
+    let r = find_by_token(&state.db, &p.request_number, &p.token).await?;
+    let res = sqlx::query("UPDATE laptop_requests SET status = 'cancelled', updated_at = NOW() WHERE id = $1 AND status IN ('submitted', 'verified')")
+        .bind(r.id)
+        .execute(&state.db)
+        .await?;
     if res.rows_affected() == 0 {
-        find_visible(&state.db, id, &user).await?; // 404 bila bukan miliknya
         return Err(AppError::BadRequest("Permintaan yang sudah diputuskan tidak dapat dibatalkan.".to_string()));
     }
-    Ok(Json(json!({ "ok": true })))
+    Ok(public_view(find(&state.db, r.id).await?))
+}
+
+#[derive(Deserialize)]
+pub struct ResendPayload {
+    pub request_number: String,
+    pub email: String,
+}
+
+pub async fn resend(State(state): State<AppState>, Json(p): Json<ResendPayload>) -> Result<Json<serde_json::Value>, AppError> {
+    let token = new_tracking_token();
+    let number = p.request_number.trim().to_uppercase();
+    let row: Option<String> = sqlx::query_scalar(
+        "UPDATE laptop_requests SET tracking_token_hash = $1 WHERE request_number = $2 AND LOWER(requester_email) = $3 RETURNING requester_email",
+    )
+    .bind(hash_tracking_token(&token))
+    .bind(&number)
+    .bind(p.email.trim().to_lowercase())
+    .fetch_optional(&state.db)
+    .await?;
+    if let Some(email) = row {
+        notifier::send_async(
+            state.config.clone(),
+            email,
+            format!("[{number}] Kode lacak baru"),
+            format!("Kode lacak baru permintaan {number}: {token}\n\nIT Helpdesk UPITRA"),
+        );
+    }
+    Ok(Json(json!({ "message": "Jika nomor dan email cocok, kode lacak baru telah dikirim." })))
+}
+
+// ---------------------------------------------------------------------------
+// Admin: lihat satu permintaan
+// ---------------------------------------------------------------------------
+
+pub async fn show(State(state): State<AppState>, user: AuthUser, Path(id): Path<i64>) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(&user)?;
+    let r = find(&state.db, id).await?;
+    let settings = svc::letter_settings(&state.db).await?;
+    Ok(Json(json!({ "request": r, "signer_ready": svc::signer_ready(&settings, &state.config.upload_dir) })))
 }
 
 // ---------------------------------------------------------------------------
@@ -274,7 +324,26 @@ pub async fn letter(
     Path(id): Path<i64>,
     Query(q): Query<LetterQuery>,
 ) -> Result<impl IntoResponse, AppError> {
-    let r = find_visible(&state.db, id, &user).await?;
+    require_admin(&user)?;
+    let r = find(&state.db, id).await?;
+    let pdf = build_letter(&state, &r).await?;
+    Ok(pdf_response(&r, pdf, q.download.as_deref() == Some("1")))
+}
+
+#[derive(Deserialize)]
+pub struct TrackLetterQuery {
+    pub request_number: String,
+    pub token: String,
+    pub download: Option<String>,
+}
+
+pub async fn track_letter(State(state): State<AppState>, Query(q): Query<TrackLetterQuery>) -> Result<impl IntoResponse, AppError> {
+    let r = find_by_token(&state.db, &q.request_number, &q.token).await?;
+    let pdf = build_letter(&state, &r).await?;
+    Ok(pdf_response(&r, pdf, q.download.as_deref() == Some("1")))
+}
+
+async fn build_letter(state: &AppState, r: &LaptopRequest) -> Result<Vec<u8>, AppError> {
     let (Some(letter_number), Some(verify_code), Some(decided_at)) = (r.letter_number.clone(), r.verify_code.clone(), r.decided_at) else {
         return Err(AppError::BadRequest("Surat rekomendasi hanya tersedia untuk permintaan yang sudah disetujui.".to_string()));
     };
@@ -322,7 +391,7 @@ pub async fn letter(
         department: r.department.clone(),
         usage_type: svc::label(&svc::USAGE_TYPES, &r.usage_type),
         reason: r.reason.clone(),
-        spec_tier: r.spec_tier.as_deref().and_then(svc::tier_label).map(str::to_string),
+        spec_tier: r.spec_tier.clone(),
         spec_rows,
         admin_note: r.admin_note.clone(),
         signer_title: r.signer_title.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| "Kepala Biro Teknologi Informasi".into()),
@@ -337,17 +406,24 @@ pub async fn letter(
         .map_err(|e| AppError::Internal(e.to_string()))?
         .map_err(AppError::Internal)?;
 
-    let fname = format!("Surat-Rekomendasi-{}.pdf", r.request_number);
-    let disp = if q.download.as_deref() == Some("1") { "attachment" } else { "inline" };
-    Ok((
+    Ok(pdf)
+}
+
+fn letter_file_name(r: &LaptopRequest) -> String {
+    format!("Surat-Rekomendasi-{}.pdf", r.request_number)
+}
+
+fn pdf_response(r: &LaptopRequest, pdf: Vec<u8>, download: bool) -> impl IntoResponse {
+    let disp = if download { "attachment" } else { "inline" };
+    (
         [
             (header::CONTENT_TYPE, "application/pdf".to_string()),
-            (header::CONTENT_DISPOSITION, format!("{disp}; filename=\"{fname}\"")),
+            (header::CONTENT_DISPOSITION, format!("{disp}; filename=\"{}\"", letter_file_name(r))),
             (header::CACHE_CONTROL, "private, no-store".to_string()),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()),
         ],
         pdf,
-    ))
+    )
 }
 
 fn rupiah(n: i64) -> String {
@@ -428,7 +504,7 @@ pub async fn review(
         return Err(AppError::BadRequest("Aksi tidak dikenal.".to_string()));
     }
 
-    let tier = p.spec_tier.as_deref().filter(|t| svc::tier_label(t).is_some()).unwrap_or("kustom").to_string();
+    let tier = clean(&p.spec_tier, 100)?;
     let cpu = clean(&p.spec_cpu, 160)?;
     let ram = clean(&p.spec_ram, 80)?;
     let storage = clean(&p.spec_storage, 80)?;
@@ -547,10 +623,10 @@ pub async fn review(
         );
         if ok {
             body.push_str(&format!(
-                "Surat rekomendasi nomor {} dapat diunduh di {}/laptop/{} lalu diserahkan ke bagian pengadaan.\n",
+                "Surat rekomendasi nomor {} dapat diunduh di {}/laptop/lacak (nomor {} dan kode lacak Anda) lalu diserahkan ke bagian pengadaan.\n",
                 r.letter_number.clone().unwrap_or_default(),
                 state.config.frontend_url.trim_end_matches('/'),
-                r.id
+                r.request_number
             ));
         }
         if let Some(n) = &r.admin_note {
@@ -566,6 +642,143 @@ pub async fn review(
     }
 
     Ok(Json(json!({ "ok": true, "message": message, "request": r })))
+}
+
+// ---------------------------------------------------------------------------
+// Admin: teruskan lewat email
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+pub struct ForwardPayload {
+    pub to: String,
+    pub message: Option<String>,
+}
+
+pub async fn forward(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<i64>,
+    Json(p): Json<ForwardPayload>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(&user)?;
+    let r = find(&state.db, id).await?;
+    let to = p.to.trim().to_string();
+    let note = clean(&p.message, 2000)?.unwrap_or_default();
+    let pdf = if r.status == "approved" { Some((letter_file_name(&r), build_letter(&state, &r).await?)) } else { None };
+    let spec: Vec<&str> = [&r.spec_cpu, &r.spec_ram, &r.spec_storage, &r.spec_display, &r.spec_gpu, &r.spec_os]
+        .iter()
+        .filter_map(|v| v.as_deref())
+        .collect();
+    let body = format!(
+        "{note}\n\n--\nPermintaan laptop {}\nPemohon: {} ({}) - {}\nStatus: {}\nAlasan: {}\nSpesifikasi: {}\nCatatan Biro TI: {}\n\nDiteruskan oleh {} - IT Helpdesk UPITRA",
+        r.request_number,
+        r.requester_name,
+        r.requester_email,
+        r.department,
+        svc::label(&svc::STATUSES, &r.status),
+        r.reason,
+        if spec.is_empty() { "belum ditetapkan".to_string() } else { spec.join(", ") },
+        r.admin_note.as_deref().unwrap_or("-"),
+        user.full_name,
+    );
+    notifier::send(&state.config, &to, &format!("[{}] Permintaan laptop {}", r.request_number, r.requester_name), body, pdf)
+        .await
+        .map_err(|e| AppError::BadRequest(format!("Email tidak terkirim: {e}")))?;
+    audit(&state.db, &user, "laptop.forward", &format!("{} -> {}", r.request_number, to)).await;
+    Ok(Json(json!({ "ok": true })))
+}
+
+// ---------------------------------------------------------------------------
+// Admin: master data spesifikasi laptop
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, FromRow)]
+pub struct SpecRow {
+    pub id: i64,
+    pub name: String,
+    pub cpu: String,
+    pub ram: String,
+    pub storage: String,
+    pub display: String,
+    pub gpu: Option<String>,
+    pub os: String,
+    pub other: Option<String>,
+    pub budget: Option<i64>,
+    pub is_active: bool,
+}
+
+pub async fn list_specs(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<SpecRow>>, AppError> {
+    require_admin(&user)?;
+    let rows = sqlx::query_as::<_, SpecRow>(
+        "SELECT id, name, cpu, ram, storage, display, gpu, os, other, budget, is_active FROM laptop_specs ORDER BY is_active DESC, id",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(rows))
+}
+
+#[derive(Deserialize)]
+pub struct SaveSpecPayload {
+    pub id: Option<i64>,
+    pub name: String,
+    pub cpu: String,
+    pub ram: String,
+    pub storage: String,
+    pub display: String,
+    pub gpu: Option<String>,
+    pub os: String,
+    pub other: Option<String>,
+    pub budget: Option<i64>,
+    pub is_active: bool,
+}
+
+pub async fn save_spec(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(p): Json<SaveSpecPayload>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(&user)?;
+    let required = |label: &str, v: &str, max: usize| {
+        clean(&Some(v.to_string()), max)?.ok_or_else(|| AppError::BadRequest(format!("{label} wajib diisi.")))
+    };
+    let name = required("Nama paket", &p.name, 100)?;
+    if p.budget.is_some_and(|b| b < 0) {
+        return Err(AppError::BadRequest("Anggaran tidak boleh negatif.".to_string()));
+    }
+    let sql = match p.id {
+        Some(_) => "UPDATE laptop_specs SET name = $1, cpu = $2, ram = $3, storage = $4, display = $5, gpu = $6, os = $7, other = $8, budget = $9, is_active = $10 WHERE id = $11",
+        None => "INSERT INTO laptop_specs (name, cpu, ram, storage, display, gpu, os, other, budget, is_active) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+    };
+    let mut query = sqlx::query(sql)
+        .bind(&name)
+        .bind(required("Prosesor", &p.cpu, 160)?)
+        .bind(required("RAM", &p.ram, 80)?)
+        .bind(required("Penyimpanan", &p.storage, 80)?)
+        .bind(required("Layar", &p.display, 120)?)
+        .bind(clean(&p.gpu, 120)?)
+        .bind(required("Sistem operasi", &p.os, 120)?)
+        .bind(clean(&p.other, 1000)?)
+        .bind(p.budget)
+        .bind(p.is_active);
+    if let Some(id) = p.id {
+        query = query.bind(id);
+    }
+    if query.execute(&state.db).await?.rows_affected() == 0 {
+        return Err(AppError::NotFound("Spesifikasi tidak ditemukan.".to_string()));
+    }
+    audit(&state.db, &user, if p.id.is_some() { "spec.update" } else { "spec.create" }, &name).await;
+    Ok(Json(json!({ "ok": true })))
+}
+
+pub async fn delete_spec(State(state): State<AppState>, user: AuthUser, Path(id): Path<i64>) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(&user)?;
+    let name: String = sqlx::query_scalar("DELETE FROM laptop_specs WHERE id = $1 RETURNING name")
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Spesifikasi tidak ditemukan.".to_string()))?;
+    audit(&state.db, &user, "spec.delete", &name).await;
+    Ok(Json(json!({ "ok": true })))
 }
 
 // ---------------------------------------------------------------------------
