@@ -6,3 +6,4 @@ pub mod notifier;
 pub mod spam;
 pub mod throttle;
 pub mod ticket;
+pub mod mfa;

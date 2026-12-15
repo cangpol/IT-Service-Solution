@@ -1,4 +1,9 @@
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import {
+  BookOpen, Bug, GitPullRequestArrow, ChartColumn, FilePenLine, Laptop, LayoutDashboard, LogOut, LucideIcon,
+  MonitorCog, PenTool, ShieldCheck, SlidersHorizontal, Tags, Ticket, Users,
+} from 'lucide-react'
 import { ROLE_LABELS } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 
@@ -12,10 +17,22 @@ const Brand = () => (
   </Link>
 )
 
+type Item = [string, string, LucideIcon]
+
 /** Pengelola memakai sidebar; pengunjung memakai header publik. */
 export default function Layout() {
   const { user, isAdmin, isSuperadmin, logout } = useAuth()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+
+  // Judul tab mengikuti judul halaman (WCAG 2.4.2).
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const h1 = document.querySelector('main h1')?.textContent
+      document.title = h1 ? `${h1} — IT Helpdesk UPITRA` : 'IT Helpdesk UPITRA'
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [pathname])
 
   const handleLogout = async () => {
     await logout()
@@ -25,6 +42,7 @@ export default function Layout() {
   if (!user) {
     return (
       <>
+        <a href="#konten" className="skip">Lompat ke konten</a>
         <div className="topstrip">
           <div className="wrap">
             <span><b>Universitas Pignatelli Triputra</b> · Biro Teknologi Informasi</span>
@@ -43,7 +61,7 @@ export default function Layout() {
             </nav>
           </div>
         </header>
-        <main>
+        <main id="konten">
           <div className="wrap">
             <Outlet />
           </div>
@@ -58,53 +76,57 @@ export default function Layout() {
     )
   }
 
-  const groups: Array<[string, Array<[string, string]>]> = [
+  const groups: Array<[string, Item[]]> = [
     ['Operasional', [
-      ['/dashboard', 'Dashboard'],
-      ['/tickets', 'Tiket'],
-      ...(isAdmin ? [['/admin/laptop', 'Permintaan Laptop'] as [string, string]] : []),
-      ['/problems', 'Problem (RCA)'],
-      ['/reports', 'Laporan KPI'],
+      ['/dashboard', 'Dashboard', LayoutDashboard],
+      ['/tickets', 'Tiket', Ticket],
+      ...(isAdmin ? [['/admin/laptop', 'Permintaan Laptop', Laptop] as Item] : []),
+      ['/problems', 'Problem (RCA)', Bug],
+      ['/changes', 'Change Management', GitPullRequestArrow],
+      ['/reports', 'Laporan KPI', ChartColumn],
     ]],
     ['Konten', [
-      ['/blog', 'Blog Teknis'],
-      ...(isAdmin ? [['/admin/kb', 'Kelola Artikel'] as [string, string]] : []),
+      ['/blog', 'Blog Teknis', BookOpen],
+      ...(isAdmin ? [['/admin/kb', 'Kelola Artikel', FilePenLine] as Item] : []),
     ]],
     ...(isAdmin
       ? [
           ['Master Data', [
-            ['/admin/laptop-specs', 'Spesifikasi Laptop'],
-            ['/admin/catalog', 'Kategori & SLA'],
-            ['/admin/assets', 'Aset IT'],
-          ]] as [string, Array<[string, string]>],
+            ['/admin/laptop-specs', 'Spesifikasi Laptop', SlidersHorizontal],
+            ['/admin/catalog', 'Kategori & SLA', Tags],
+            ['/admin/assets', 'Aset IT', MonitorCog],
+          ]] as [string, Item[]],
           ['Administrasi', [
-            ['/admin/users', 'Pengguna'],
-            ['/admin/security', 'Audit & Blokir'],
-            ...(isSuperadmin ? [['/admin/letter-settings', 'Penandatangan Surat'] as [string, string]] : []),
-          ]] as [string, Array<[string, string]>],
+            ['/admin/users', 'Pengguna', Users],
+            ['/admin/security', 'Audit & Blokir', ShieldCheck],
+            ...(isSuperadmin ? [['/admin/letter-settings', 'Penandatangan Surat', PenTool] as Item] : []),
+          ]] as [string, Item[]],
         ]
       : []),
   ]
 
   return (
     <div className="shell">
+      <a href="#konten" className="skip">Lompat ke konten</a>
       <aside className="sidebar">
         <Brand />
         <nav aria-label="Navigasi pengelola">
           {groups.map(([title, links]) => (
             <div key={title} className="sidegroup">
               <span>{title}</span>
-              {links.map(([to, label]) => <NavLink key={to} to={to} end={to === '/admin/laptop'}>{label}</NavLink>)}
+              {links.map(([to, label, Icon]) => (
+                <NavLink key={to} to={to} end={to === '/admin/laptop'}><Icon size={18} aria-hidden />{label}</NavLink>
+              ))}
             </div>
           ))}
         </nav>
         <div className="sideuser">
           <Link to="/account"><b>{user.full_name}</b></Link>
           <span>{ROLE_LABELS[user.role]}</span>
-          <button className="btn sm ghost" onClick={handleLogout}>Keluar</button>
+          <button className="btn sm ghost" onClick={handleLogout}><LogOut size={16} aria-hidden />Keluar</button>
         </div>
       </aside>
-      <main className="content">
+      <main id="konten" className="content">
         <Outlet />
       </main>
     </div>

@@ -129,8 +129,8 @@ export default function TrackPage() {
     return (
       <div className="split">
         <div>
-          {error && <div className="alert error">{error}</div>}
-          {msg && <div className="alert success">{msg}</div>}
+          {error && <div className="alert error" role="alert">{error}</div>}
+          {msg && <div className="alert success" role="status">{msg}</div>}
           <div className="card">
             <div className="row between">
               <div>
@@ -178,8 +178,8 @@ export default function TrackPage() {
             {canReply && (
               <form onSubmit={handleReply} style={{ marginTop: 14 }}>
                 <div className="field">
-                  <label>Kirim Balasan</label>
-                  <textarea required minLength={2} value={replyBody} onChange={(e) => setReplyBody(e.target.value)} />
+                  <label htmlFor="trackpage-1">Kirim Balasan</label>
+                  <textarea id="trackpage-1" required minLength={2} value={replyBody} onChange={(e) => setReplyBody(e.target.value)} />
                 </div>
                 <button className="btn sm">Kirim Balasan</button>
               </form>
@@ -247,15 +247,15 @@ export default function TrackPage() {
     <div className="narrow">
       <div className="card">
         <h1>Lacak Tiket</h1>
-        {error && <div className="alert error">{error}</div>}
+        {error && <div className="alert error" role="alert">{error}</div>}
         <form onSubmit={handleLookup}>
           <div className="field">
-            <label>Nomor tiket</label>
-            <input type="text" required placeholder="UPITRA-2026-00001" value={ticketNumber} onChange={(e) => setTicketNumber(e.target.value)} />
+            <label htmlFor="trackpage-2">Nomor tiket</label>
+            <input id="trackpage-2" type="text" required placeholder="UPITRA-2026-00001" value={ticketNumber} onChange={(e) => setTicketNumber(e.target.value)} />
           </div>
           <div className="field">
-            <label>Kode lacak</label>
-            <input type="text" required className="mono" value={token} onChange={(e) => setToken(e.target.value)} />
+            <label htmlFor="trackpage-3">Kode lacak</label>
+            <input id="trackpage-3" type="text" required className="mono" value={token} onChange={(e) => setToken(e.target.value)} />
           </div>
           <button className="btn">Lihat Tiket</button>
         </form>
@@ -263,16 +263,16 @@ export default function TrackPage() {
 
       <div className="card">
         <h2>Lupa kode lacak?</h2>
-        {resendMsg && <div className="alert success">{resendMsg}</div>}
+        {resendMsg && <div className="alert success" role="status">{resendMsg}</div>}
         <form onSubmit={handleResend}>
           <div className="grid g2">
             <div className="field">
-              <label>Nomor tiket</label>
-              <input type="text" required value={resendNumber} onChange={(e) => setResendNumber(e.target.value)} />
+              <label htmlFor="trackpage-4">Nomor tiket</label>
+              <input id="trackpage-4" type="text" required value={resendNumber} onChange={(e) => setResendNumber(e.target.value)} />
             </div>
             <div className="field">
-              <label>Email pelapor</label>
-              <input type="email" required value={resendEmail} onChange={(e) => setResendEmail(e.target.value)} />
+              <label htmlFor="trackpage-5">Email pelapor</label>
+              <input id="trackpage-5" type="email" required value={resendEmail} onChange={(e) => setResendEmail(e.target.value)} />
             </div>
           </div>
           <button className="btn sm ghost">Kirim Ulang Kode Lacak</button>

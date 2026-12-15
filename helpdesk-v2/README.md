@@ -40,6 +40,35 @@ Catatan keamanan:
 - SSO hanya untuk akun pengelola yang sudah dibuat Admin; tidak membuat akun baru. Penerusan permintaan laptop lewat email butuh SMTP.
 - Backend mempercaya `X-Real-IP` hanya dari proxy di jaringan lokal. Jangan buka port 8080 ke publik.
 
+## Backup & pemulihan
+
+Service `backup` di Docker Compose membuat backup database dan lampiran saat dijalankan lalu tiap 24 jam ke `backups/`, disimpan 14 hari (`BACKUP_KEEP_DAYS`). Cek `docker compose logs backup`; baris `BACKUP GAGAL` berarti perlu diperiksa. Folder ini berisi data pribadi dan berada di server yang sama: salin rutin ke penyimpanan lain yang aksesnya dibatasi.
+
+```bash
+docker compose run --rm backup once     # backup sekarang
+
+# Pulihkan (ganti TANGGAL sesuai nama berkas)
+docker compose stop backend
+docker compose exec -T postgres pg_restore -U helpdesk_user -d helpdesk_upitra --clean --if-exists < backups/db-TANGGAL.dump
+docker compose run --rm --no-deps -T --entrypoint tar backend -C /app/uploads -xzf - < backups/uploads-TANGGAL.tar.gz
+docker compose start backend
+```
+
+## MFA (verifikasi dua langkah)
+
+- Opsional per akun, diaktifkan di menu **Akun** (aplikasi autentikator TOTP).
+- Ponsel hilang: Admin/Superadmin memakai **Reset password** di menu Pengguna; MFA akun itu ikut mati.
+- Superadmin tunggal yang kehilangan ponsel: `docker compose exec postgres psql -U helpdesk_user -d helpdesk_upitra -c "UPDATE users SET totp_enabled=FALSE, totp_secret=NULL WHERE email='...'"`.
+- Login lewat Office 365 tidak meminta kode TOTP; aktifkan MFA di Microsoft 365 untuk jalur itu.
+
+## Change management
+
+Menu **Change Management**: setiap perubahan punya jenis, risiko, rencana, dan rencana rollback. *Standard* (risiko rendah) disetujui otomatis; *normal* dan *emergency* diputuskan Admin yang bukan pengajunya (Superadmin boleh). Hasil dicatat sebagai berhasil atau gagal/rollback, dan semua aksi masuk log audit.
+
+## Retensi data
+
+Data pribadi pada tiket selesai dan permintaan laptop yang sudah diputuskan/dibatalkan dianonimkan otomatis setelah 2 tahun. Backup lama masih memuat data tersebut sampai terhapus sesuai masa simpan.
+
 ## Tes
 ```bash
 cd backend && cargo test

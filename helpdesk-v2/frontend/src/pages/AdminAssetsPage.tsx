@@ -52,8 +52,8 @@ export default function AdminAssetsPage() {
     <div>
       <Suggestions />
       <h1>Inventaris Aset IT (CMDB)</h1>
-      {notice && <div className="alert success">{notice}</div>}
-      {error && <div className="alert error">{error}</div>}
+      {notice && <div className="alert success" role="status">{notice}</div>}
+      {error && <div className="alert error" role="alert">{error}</div>}
       <div className="split">
         <div className="card">
           <table>
@@ -81,15 +81,15 @@ export default function AdminAssetsPage() {
         <div className="card">
           <h2>{form.id ? 'Ubah Aset IT' : 'Tambah Aset IT'}</h2>
           <form onSubmit={save}>
-            <div className="field"><label>Kode Aset *</label><input type="text" required maxLength={50} value={form.asset_tag} onChange={(e) => set({ asset_tag: e.target.value })} placeholder="AP-GDA-01" /></div>
-            <div className="field"><label>Nama Perangkat *</label><input type="text" required maxLength={150} value={form.name} onChange={(e) => set({ name: e.target.value })} /></div>
-            <div className="field"><label>Tipe *</label><input type="text" required maxLength={50} value={form.rtype} onChange={(e) => set({ rtype: e.target.value })} /></div>
-            <div className="field"><label>Lokasi *</label><input type="text" required maxLength={150} list="lokasi-kampus" value={form.location} onChange={(e) => set({ location: e.target.value })} /></div>
-            <div className="field"><label>Status</label>
-              <select value={form.status} onChange={(e) => set({ status: e.target.value })}>
+            <div className="field"><label htmlFor="adminassetspage-1">Kode Aset *</label><input id="adminassetspage-1" type="text" required maxLength={50} value={form.asset_tag} onChange={(e) => set({ asset_tag: e.target.value })} placeholder="AP-GDA-01" /></div>
+            <div className="field"><label htmlFor="adminassetspage-2">Nama Perangkat *</label><input id="adminassetspage-2" type="text" required maxLength={150} value={form.name} onChange={(e) => set({ name: e.target.value })} /></div>
+            <div className="field"><label htmlFor="adminassetspage-3">Tipe *</label><input id="adminassetspage-3" type="text" required maxLength={50} value={form.rtype} onChange={(e) => set({ rtype: e.target.value })} /></div>
+            <div className="field"><label htmlFor="adminassetspage-4">Lokasi *</label><input id="adminassetspage-4" type="text" required maxLength={150} list="lokasi-kampus" value={form.location} onChange={(e) => set({ location: e.target.value })} /></div>
+            <div className="field"><label htmlFor="adminassetspage-5">Status</label>
+              <select id="adminassetspage-5" value={form.status} onChange={(e) => set({ status: e.target.value })}>
                 {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select></div>
-            <div className="field"><label>Catatan</label><input type="text" maxLength={255} value={form.notes} onChange={(e) => set({ notes: e.target.value })} /></div>
+            <div className="field"><label htmlFor="adminassetspage-6">Catatan</label><input id="adminassetspage-6" type="text" maxLength={255} value={form.notes} onChange={(e) => set({ notes: e.target.value })} /></div>
             <div className="row">
               <button className="btn">Simpan Aset</button>
               {form.id && <button type="button" className="btn ghost" onClick={() => setForm(EMPTY)}>Batal</button>}

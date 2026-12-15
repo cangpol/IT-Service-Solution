@@ -2,10 +2,9 @@
 //! watermark "DISETUJUI", gambar tanda tangan Kepala Biro IT, dan QR verifikasi keaslian.
 
 use printpdf::{
-    image_crate, Color, Image, ImageTransform, IndirectFontRef, Line, Mm, PdfDocument,
-    PdfDocumentReference, PdfLayerReference, Point, Pt, Rect, Rgb, TextMatrix,
+    Color, FontId, Line, LinePoint, Mm, Op, PaintMode, ParsedFont, PdfDocument, PdfFontHandle, PdfPage,
+    PdfSaveOptions, Point, Pt, RawImage, Rect, Rgb, TextItem, TextMatrix, XObjectTransform,
 };
-use printpdf::path::PaintMode;
 use qrcode::{Color as QrColor, QrCode};
 
 static FONT_REGULAR: &[u8] = include_bytes!("../../assets/fonts/DejaVuSans.ttf");
@@ -64,10 +63,12 @@ fn color(c: Rgb3) -> Color {
 }
 
 struct Writer {
-    doc: PdfDocumentReference,
-    layer: PdfLayerReference,
-    regular: IndirectFontRef,
-    bold: IndirectFontRef,
+    doc: PdfDocument,
+    pages: Vec<PdfPage>,
+    /// Perintah gambar halaman yang sedang disusun.
+    ops: Vec<Op>,
+    regular: FontId,
+    bold: FontId,
     face_regular: ttf_parser::Face<'static>,
     face_bold: ttf_parser::Face<'static>,
     /// Posisi kursor dari atas halaman (mm).
@@ -109,81 +110,93 @@ impl Writer {
         size * PT_TO_MM * 1.38
     }
 
-    fn put(&self, text: &str, size: f32, x: f32, y_top: f32, bold: bool, c: Rgb3) {
-        self.layer.set_fill_color(color(c));
-        let font = if bold { &self.bold } else { &self.regular };
+    /// Satu potong teks dengan posisi yang ditentukan `matrix`.
+    fn text(&mut self, text: &str, size: f32, bold: bool, c: Rgb3, matrix: TextMatrix) {
+        let font = PdfFontHandle::External(if bold { self.bold.clone() } else { self.regular.clone() });
+        self.ops.extend([
+            Op::SetFillColor { col: color(c) },
+            Op::StartTextSection,
+            Op::SetFont { font, size: Pt(size) },
+            Op::SetTextMatrix { matrix },
+            Op::ShowText { items: vec![TextItem::Text(text.to_string())] },
+            Op::EndTextSection,
+        ]);
+    }
+
+    fn put(&mut self, text: &str, size: f32, x: f32, y_top: f32, bold: bool, c: Rgb3) {
         // y_top = batas atas baris; baseline kira-kira 0.8 x ukuran huruf di bawahnya.
-        self.layer.use_text(text, size, Mm(x), Mm(PAGE_H - y_top - size * PT_TO_MM * 0.95), font);
+        let baseline = PAGE_H - y_top - size * PT_TO_MM * 0.95;
+        self.text(text, size, bold, c, TextMatrix::Translate(Mm(x).into_pt(), Mm(baseline).into_pt()));
     }
 
-    fn rect(&self, x: f32, y_top: f32, w: f32, h: f32, fill: Option<Rgb3>, stroke: Option<Rgb3>) {
-        let r = Rect::new(Mm(x), Mm(PAGE_H - y_top - h), Mm(x + w), Mm(PAGE_H - y_top));
-        match (fill, stroke) {
-            (Some(f), Some(s)) => {
-                self.layer.set_fill_color(color(f));
-                self.layer.set_outline_color(color(s));
-                self.layer.set_outline_thickness(0.6);
-                self.layer.add_rect(r.with_mode(PaintMode::FillStroke));
-            }
-            (Some(f), None) => {
-                self.layer.set_fill_color(color(f));
-                self.layer.add_rect(r.with_mode(PaintMode::Fill));
-            }
-            (None, Some(s)) => {
-                self.layer.set_outline_color(color(s));
-                self.layer.set_outline_thickness(0.6);
-                self.layer.add_rect(r.with_mode(PaintMode::Stroke));
-            }
-            (None, None) => {}
+    fn rect(&mut self, x: f32, y_top: f32, w: f32, h: f32, fill: Option<Rgb3>, stroke: Option<Rgb3>) {
+        let mode = match (fill, stroke) {
+            (Some(_), Some(_)) => PaintMode::FillStroke,
+            (Some(_), None) => PaintMode::Fill,
+            (None, Some(_)) => PaintMode::Stroke,
+            (None, None) => return,
+        };
+        if let Some(f) = fill {
+            self.ops.push(Op::SetFillColor { col: color(f) });
         }
-    }
-
-    fn hline(&self, x1: f32, x2: f32, y: f32, thickness: f32, c: Rgb3) {
-        self.layer.set_outline_color(color(c));
-        self.layer.set_outline_thickness(thickness);
-        self.layer.add_line(Line {
-            points: vec![
-                (Point::new(Mm(x1), Mm(PAGE_H - y)), false),
-                (Point::new(Mm(x2), Mm(PAGE_H - y)), false),
-            ],
-            is_closed: false,
+        if let Some(s) = stroke {
+            self.ops.push(Op::SetOutlineColor { col: color(s) });
+            self.ops.push(Op::SetOutlineThickness { pt: Pt(0.6) });
+        }
+        self.ops.push(Op::DrawRectangle {
+            rectangle: Rect {
+                x: Mm(x).into_pt(),
+                y: Mm(PAGE_H - y_top - h).into_pt(),
+                width: Mm(w).into_pt(),
+                height: Mm(h).into_pt(),
+                mode: Some(mode),
+                winding_order: None,
+            },
         });
     }
 
-    fn image(&self, bytes: &[u8], x: f32, y_top: f32, max_w: f32, max_h: f32) {
-        let Ok(img) = image_crate::load_from_memory(bytes) else { return };
+    fn hline(&mut self, x1: f32, x2: f32, y: f32, thickness: f32, c: Rgb3) {
+        let point = |x: f32| LinePoint { p: Point::new(Mm(x), Mm(PAGE_H - y)), bezier: false };
+        self.ops.extend([
+            Op::SetOutlineColor { col: color(c) },
+            Op::SetOutlineThickness { pt: Pt(thickness) },
+            Op::DrawLine { line: Line { points: vec![point(x1), point(x2)], is_closed: false } },
+        ]);
+    }
+
+    fn image(&mut self, bytes: &[u8], x: f32, y_top: f32, max_w: f32, max_h: f32) {
+        let Ok(img) = image::load_from_memory(bytes) else { return };
         // Ratakan transparansi ke latar putih (alpha PNG tidak selalu dirender benar oleh penampil PDF).
-        let img = if img.color().has_alpha() {
-            let rgba = img.to_rgba8();
-            let mut rgb = image_crate::RgbImage::new(rgba.width(), rgba.height());
-            for (x, y, p) in rgba.enumerate_pixels() {
-                let a = p[3] as f32 / 255.0;
-                let blend = |c: u8| (c as f32 * a + 255.0 * (1.0 - a)).round() as u8;
-                rgb.put_pixel(x, y, image_crate::Rgb([blend(p[0]), blend(p[1]), blend(p[2])]));
-            }
-            image_crate::DynamicImage::ImageRgb8(rgb)
-        } else {
-            image_crate::DynamicImage::ImageRgb8(img.to_rgb8())
-        };
-        let (pw, ph) = (img.width() as f32, img.height() as f32);
+        let rgba = img.to_rgba8();
+        let (pw, ph) = (rgba.width() as f32, rgba.height() as f32);
         if pw < 1.0 || ph < 1.0 {
             return;
         }
+        let mut rgb = image::RgbImage::new(rgba.width(), rgba.height());
+        for (px, py, p) in rgba.enumerate_pixels() {
+            let a = p[3] as f32 / 255.0;
+            let blend = |c: u8| (c as f32 * a + 255.0 * (1.0 - a)).round() as u8;
+            rgb.put_pixel(px, py, image::Rgb([blend(p[0]), blend(p[1]), blend(p[2])]));
+        }
+        let mut png = Vec::new();
+        if image::DynamicImage::ImageRgb8(rgb).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).is_err() {
+            return;
+        }
+        let Ok(raw) = RawImage::decode_from_bytes(&png, &mut Vec::new()) else { return };
         let scale = (max_w / pw).min(max_h / ph); // mm per piksel
-        let h = ph * scale;
-        let dpi = 25.4 / scale;
-        Image::from_dynamic_image(&img).add_to_layer(
-            self.layer.clone(),
-            ImageTransform {
-                translate_x: Some(Mm(x)),
-                translate_y: Some(Mm(PAGE_H - y_top - h)),
-                dpi: Some(dpi),
+        let id = self.doc.add_image(&raw);
+        self.ops.push(Op::UseXobject {
+            id,
+            transform: XObjectTransform {
+                translate_x: Some(Mm(x).into_pt()),
+                translate_y: Some(Mm(PAGE_H - y_top - ph * scale).into_pt()),
+                dpi: Some(25.4 / scale),
                 ..Default::default()
             },
-        );
+        });
     }
 
-    fn qr(&self, data: &str, x: f32, y_top: f32, size: f32) {
+    fn qr(&mut self, data: &str, x: f32, y_top: f32, size: f32) {
         let Ok(code) = QrCode::new(data.as_bytes()) else { return };
         let n = code.width();
         let quiet = 1usize;
@@ -198,7 +211,7 @@ impl Writer {
     }
 
     /// Watermark diagonal dan catatan kaki; digambar pertama agar berada di bawah isi surat.
-    fn decorate_page(&self) {
+    fn decorate_page(&mut self) {
         let big = 70.0;
         let w = self.text_width("DISETUJUI", big, true);
         // Rotasi 35 derajat mengelilingi titik awal teks; posisikan agar berada di tengah halaman.
@@ -207,22 +220,15 @@ impl Writer {
         let rad = angle.to_radians();
         let sx = cx - (w / 2.0) * rad.cos();
         let sy = cy - (w / 2.0) * rad.sin();
-        self.layer.set_fill_color(color(WATERMARK));
-        self.layer.begin_text_section();
-        self.layer.set_font(&self.bold, big);
-        self.layer.set_text_matrix(TextMatrix::TranslateRotate(Pt::from(Mm(sx)), Pt::from(Mm(sy)), angle));
-        self.layer.write_text("DISETUJUI", &self.bold);
-        self.layer.end_text_section();
+        let at = |x: f32, y: f32| TextMatrix::TranslateRotate(Mm(x).into_pt(), Mm(y).into_pt(), angle);
+        self.text("DISETUJUI", big, true, WATERMARK, at(sx, sy));
 
         let small = 14.0;
-        let w2 = self.text_width(&self.watermark, small, true);
+        let mark = self.watermark.clone();
+        let w2 = self.text_width(&mark, small, true);
         let sx2 = cx - (w2 / 2.0) * rad.cos() + 12.0 * rad.sin();
         let sy2 = cy - (w2 / 2.0) * rad.sin() - 12.0 * rad.cos();
-        self.layer.begin_text_section();
-        self.layer.set_font(&self.bold, small);
-        self.layer.set_text_matrix(TextMatrix::TranslateRotate(Pt::from(Mm(sx2)), Pt::from(Mm(sy2)), angle));
-        self.layer.write_text(self.watermark.clone(), &self.bold);
-        self.layer.end_text_section();
+        self.text(&mark, small, true, WATERMARK, at(sx2, sy2));
 
         // Catatan kaki
         self.hline(MARGIN_L, PAGE_W - MARGIN_R, PAGE_H - 17.0, 0.4, LINE);
@@ -233,9 +239,12 @@ impl Writer {
         }
     }
 
+    fn finish_page(&mut self) {
+        self.pages.push(PdfPage::new(Mm(PAGE_W), Mm(PAGE_H), std::mem::take(&mut self.ops)));
+    }
+
     fn new_page(&mut self) {
-        let (page, layer) = self.doc.add_page(Mm(PAGE_W), Mm(PAGE_H), "Isi");
-        self.layer = self.doc.get_page(page).get_layer(layer);
+        self.finish_page();
         self.y = MARGIN_TOP;
         self.decorate_page();
     }
@@ -321,14 +330,17 @@ impl Writer {
 pub fn render(d: &LetterData) -> Result<Vec<u8>, String> {
     let face_regular = ttf_parser::Face::parse(FONT_REGULAR, 0).map_err(|e| e.to_string())?;
     let face_bold = ttf_parser::Face::parse(FONT_BOLD, 0).map_err(|e| e.to_string())?;
-    let (doc, page, layer) = PdfDocument::new(format!("Surat Rekomendasi {}", d.letter_number), Mm(PAGE_W), Mm(PAGE_H), "Isi");
-    let regular = doc.add_external_font(FONT_REGULAR).map_err(|e| e.to_string())?;
-    let bold = doc.add_external_font(FONT_BOLD).map_err(|e| e.to_string())?;
-    let layer = doc.get_page(page).get_layer(layer);
+    let doc = PdfDocument::new(&format!("Surat Rekomendasi {}", d.letter_number));
+    let font = |bytes: &[u8]| ParsedFont::from_bytes(bytes, 0, &mut Vec::new()).ok_or_else(|| "Font tidak dapat dibaca.".to_string());
+    let (regular_font, bold_font) = (font(FONT_REGULAR)?, font(FONT_BOLD)?);
+    let mut doc = doc;
+    let regular = doc.add_font(&regular_font);
+    let bold = doc.add_font(&bold_font);
 
     let mut w = Writer {
         doc,
-        layer,
+        pages: Vec::new(),
+        ops: Vec::new(),
         regular,
         bold,
         face_regular,
@@ -450,5 +462,31 @@ pub fn render(d: &LetterData) -> Result<Vec<u8>, String> {
         w.put(&format!("NIP. {}", d.signer_nip), size, sx, sy, false, INK);
     }
 
-    w.doc.save_to_bytes().map_err(|e| e.to_string())
+    w.finish_page();
+    let pages = std::mem::take(&mut w.pages);
+    Ok(w.doc.with_pages(pages).save(&PdfSaveOptions::default(), &mut Vec::new()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn renders_multi_page_letter() {
+        let t = |s: &str| s.to_string();
+        let data = LetterData {
+            org_name: t("Universitas"), unit_name: t("Biro TI"), org_address: t("Jl. Contoh"), city: t("Surakarta"),
+            recipient: t("Pengadaan"), letter_number: t("001/REK/XII/2026"), letter_date: t("15 Desember 2026"),
+            request_number: t("LPT-2026-0001"), request_date: t("1 Desember 2026"), requester_name: t("Dosen Uji"),
+            requester_identifier: t("123"), staff_type: t("Dosen"), department: t("Informatika"), usage_type: t("Riset"),
+            reason: "Butuh laptop untuk analisis data penelitian. ".repeat(120), spec_tier: Some(t("Menengah")),
+            spec_rows: vec![(t("Prosesor"), t("i7"))], admin_note: None, signer_title: t("Kabiro"), signer_name: t("Kepala"),
+            signer_nip: t("1"), signature_image: Some(LOGO_PNG.to_vec()), verify_code: t("ABC"), verify_url: t("http://x/verifikasi/ABC"),
+        };
+        let pdf = render(&data).unwrap();
+        assert!(pdf.starts_with(b"%PDF"));
+        if let Ok(path) = std::env::var("PDF_OUT") {
+            std::fs::write(path, &pdf).unwrap();
+        }
+    }
 }

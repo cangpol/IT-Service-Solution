@@ -106,7 +106,7 @@ export function LaptopFormPage() {
     return (
       <div className="narrow card">
         <h1>Permintaan diterima</h1>
-        <div className="alert success">
+        <div className="alert success" role="status">
           <div>Nomor permintaan: <b className="mono">{created.request_number}</b></div>
           <div>Kode lacak (rahasia): <b className="mono">{created.token}</b></div>
         </div>
@@ -122,7 +122,7 @@ export function LaptopFormPage() {
       <div className="card">
         <h1>Ajukan Permintaan Laptop</h1>
         <p className="muted">Untuk Dosen dan Tenaga Kependidikan. Admin Biro TI menilai keperluan Anda, menetapkan spesifikasi, lalu menyetujui atau menolak.</p>
-        {error && <div className="alert error">{error}</div>}
+        {error && <div className="alert error" role="alert">{error}</div>}
         <form onSubmit={submit}>
           <div className="grid g2">
             <div className="field"><label htmlFor="full_name">Nama lengkap *</label>
@@ -210,8 +210,8 @@ export function LaptopTrackPage() {
             </div>
             {r.status === 'approved' && <LetterButtons href={`/api/laptop/track/letter?${new URLSearchParams(auth)}`} />}
           </div>
-          {r.status === 'approved' && <div className="alert success">Disetujui dengan nomor surat <b>{r.letter_number}</b>. Unduh surat rekomendasi lalu serahkan ke bagian pengadaan.</div>}
-          {r.status === 'rejected' && <div className="alert error">Permintaan ditolak {fmtDate(r.decided_at)}.</div>}
+          {r.status === 'approved' && <div className="alert success" role="status">Disetujui dengan nomor surat <b>{r.letter_number}</b>. Unduh surat rekomendasi lalu serahkan ke bagian pengadaan.</div>}
+          {r.status === 'rejected' && <div className="alert error" role="alert">Permintaan ditolak {fmtDate(r.decided_at)}.</div>}
           {r.status === 'verified' && <div className="alert">Spesifikasi sudah diverifikasi dan menunggu keputusan.</div>}
           {r.status === 'submitted' && <div className="alert">Menunggu pemeriksaan Admin Biro TI.</div>}
           {r.admin_note && <div className="card"><h2>{r.status === 'rejected' ? 'Alasan penolakan' : 'Catatan Biro TI'}</h2><p className="pre" style={{ margin: 0 }}>{r.admin_note}</p></div>}
@@ -328,7 +328,7 @@ export function AdminLaptopDetailPage() {
     }
   }, [data, f])
 
-  if (error) return <div className="alert error">{(error as Error).message}</div>
+  if (error) return <div className="alert error" role="alert">{(error as Error).message}</div>
   if (!data || !f) return <p className="muted">Memuat...</p>
   const r = data.request
   const open = r.status === 'submitted' || r.status === 'verified'
@@ -393,7 +393,7 @@ export function AdminLaptopDetailPage() {
           <div className="card">
             <h2>Verifikasi spesifikasi</h2>
             {data.signer_ready === false && (
-              <div className="alert error">Identitas &amp; tanda tangan Kepala Biro IT belum diatur. Superadmin harus melengkapinya di menu Penandatangan Surat sebelum permintaan dapat disetujui.</div>
+              <div className="alert error" role="alert">Identitas &amp; tanda tangan Kepala Biro IT belum diatur. Superadmin harus melengkapinya di menu Penandatangan Surat sebelum permintaan dapat disetujui.</div>
             )}
             <div className="field"><label htmlFor="spec_tier">Spesifikasi dari master data</label>
               <select id="spec_tier" value={f.spec_tier} onChange={(e) => pickSpec(e.target.value)}>

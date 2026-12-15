@@ -160,4 +160,19 @@ pub async fn run_maintenance(db: &PgPool, cfg: &AppConfig) {
             .await;
         }
     }
+
+    // 4. Anonimisasi permintaan laptop yang sudah diputus/dibatalkan > 2 tahun.
+    // Data surat (nomor, unit, spesifikasi, penandatangan) tetap ada sebagai arsip.
+    if let Err(e) = sqlx::query(
+        "UPDATE laptop_requests SET user_id = NULL, requester_name = 'Anonim', requester_email = 'anonymized@upitra.ac.id',
+         requester_identifier = NULL, current_device = NULL, reason = 'Dianonimkan', admin_note = NULL, tracking_token_hash = NULL
+         WHERE status IN ('approved', 'rejected', 'cancelled') AND COALESCE(decided_at, updated_at) <= $1
+           AND requester_email <> 'anonymized@upitra.ac.id'",
+    )
+    .bind(anon_cutoff)
+    .execute(db)
+    .await
+    {
+        tracing::error!("Anonimisasi permintaan laptop gagal: {}", e);
+    }
 }

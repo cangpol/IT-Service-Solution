@@ -51,8 +51,8 @@ export default function AdminKbPage() {
   return (
     <div>
       <h1>Artikel Bantuan</h1>
-      {notice && <div className="alert success">{notice}</div>}
-      {error && <div className="alert error">{error}</div>}
+      {notice && <div className="alert success" role="status">{notice}</div>}
+      {error && <div className="alert error" role="alert">{error}</div>}
       <div className="split">
         <div className="card">
           <table>

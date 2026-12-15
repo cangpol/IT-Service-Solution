@@ -4,7 +4,7 @@
 BASE_URL=http://127.0.0.1:8080 ADMIN_PASSWORD=... python3 smoke.py
 Server harus dijalankan dengan ADMIN_PASSWORD yang sama.
 """
-import base64, json, os, urllib.error, urllib.request, uuid
+import base64, hashlib, hmac, json, os, struct, time, urllib.error, urllib.request, uuid
 from http.cookiejar import CookieJar
 
 BASE = os.environ.get("BASE_URL", "http://127.0.0.1:8080")
@@ -204,6 +204,56 @@ expect("hapus kategori", admin("DELETE", f"/api/admin/categories/{new_cat['id']}
 asset = {"asset_tag": "ap-01", "name": "AP Lobi", "rtype": "Access Point", "location": "Lobi", "status": "active"}
 expect("tambah aset", admin("POST", "/api/admin/assets", asset), 200)
 expect("kode aset ganda ditolak", admin("POST", "/api/admin/assets", asset), 400)
+
+# MFA (TOTP): satu kode sekali pakai; langkah -1, 0, +1 berurutan agar tes tidak perlu menunggu.
+def totp(secret, step):
+    key = base64.b32decode(secret + "=" * (-len(secret) % 8))
+    d = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
+    return f"{(struct.unpack('>I', d[d[-1] & 15:][:4])[0] & 0x7FFFFFFF) % 10**6:06d}"
+
+
+mfa_user = make_user("mfa@upitra.ac.id", "technician")
+cred = {"email": "mfa@upitra.ac.id", "password": "PasswordBaru123"}
+setup = expect("siapkan MFA", mfa_user("POST", "/api/account/mfa/setup"), 200)
+assert setup["url"].startswith("otpauth://") and setup["qr"].startswith("<svg"), setup
+assert client()("POST", "/api/auth/login", cred)[1].get("user"), "MFA belum aktif tidak boleh meminta kode"
+now = int(time.time()) // 30
+expect("aktifkan dengan kode salah", mfa_user("POST", "/api/account/mfa/enable", {"code": "abc"}), 400)
+expect("aktifkan MFA", mfa_user("POST", "/api/account/mfa/enable", {"code": totp(setup["secret"], now - 1)}), 200)
+step2 = client()
+assert expect("password saja minta kode", step2("POST", "/api/auth/login", cred), 200) == {"mfa_required": True}
+expect("belum ada sesi", step2("GET", "/api/auth/me"), 401)
+expect("kode salah", step2("POST", "/api/auth/login", dict(cred, code="abc")), 401)
+expect("kode bekas ditolak", step2("POST", "/api/auth/login", dict(cred, code=totp(setup["secret"], now - 1))), 401)
+expect("login dengan kode", step2("POST", "/api/auth/login", dict(cred, code=totp(setup["secret"], now))), 200)
+expect("matikan dengan password salah", step2("POST", "/api/account/mfa/disable", {"password": "x", "code": totp(setup["secret"], now + 1)}), 400)
+mfa_id = [u["id"] for u in admin("GET", "/api/admin/users")[1] if u["email"] == "mfa@upitra.ac.id"][0]
+temp = expect("reset password mematikan MFA", admin("POST", f"/api/admin/users/{mfa_id}/reset"), 200)["temp_password"]
+assert expect("login tanpa kode", client()("POST", "/api/auth/login", dict(cred, password=temp)), 200)["user"]
+
+# Change management
+tech2 = make_user("tech2@upitra.ac.id", "technician")
+change = {"title": "Ganti switch lantai 2", "description": "Switch lama sering mati", "change_type": "normal", "risk": "medium",
+          "plan": "Pasang switch baru", "rollback_plan": "Pasang lagi switch lama"}
+expect("tanpa rencana rollback", tech2("POST", "/api/changes", dict(change, rollback_plan=" ")), 400)
+expect("standard harus risiko rendah", tech2("POST", "/api/changes", dict(change, change_type="standard")), 400)
+expect("jenis tidak dikenal", tech2("POST", "/api/changes", dict(change, change_type="x")), 400)
+ch = expect("ajukan perubahan", tech2("POST", "/api/changes", change), 200)
+act = f"/api/changes/{ch['id']}/action"
+expect("belum disetujui tidak bisa dilaksanakan", tech2("POST", act, {"action": "implemented", "note": "x"}), 400)
+expect("teknisi tidak bisa menyetujui", tech2("POST", act, {"action": "approve"}), 403)
+expect("tolak wajib alasan", manager("POST", act, {"action": "reject"}), 400)
+expect("admin menyetujui", manager("POST", act, {"action": "approve"}), 200)
+expect("tidak bisa diputus dua kali", manager("POST", act, {"action": "reject", "note": "x"}), 400)
+expect("hasil wajib catatan", tech2("POST", act, {"action": "implemented"}), 400)
+expect("dilaksanakan", tech2("POST", act, {"action": "implemented", "note": "berhasil"}), 200)
+own = expect("admin ajukan", manager("POST", "/api/changes", change), 200)
+expect("admin tidak boleh setujui sendiri", manager("POST", f"/api/changes/{own['id']}/action", {"action": "approve"}), 403)
+expect("superadmin memutuskan", admin("POST", f"/api/changes/{own['id']}/action", {"action": "approve"}), 200)
+std = expect("standard change", tech2("POST", "/api/changes", dict(change, change_type="standard", risk="low")), 200)
+rows = {c["id"]: c for c in expect("daftar perubahan", tech2("GET", "/api/changes"), 200)}
+assert rows[std["id"]]["status"] == "approved" and rows[ch["id"]]["status"] == "implemented", rows
+expect("anonim tidak bisa lihat", anon("GET", "/api/changes"), 401)
 
 # Batas laju
 spammer = client()

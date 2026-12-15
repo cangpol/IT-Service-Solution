@@ -8,3 +8,6 @@
 /frontend/node_modules/
 /frontend/dist/
 /frontend/.env
+
+# Backup berisi data pribadi: jangan pernah di-commit
+/backups/

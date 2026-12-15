@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch, fmtDate, Role, ROLE_LABELS, User } from '../api/client'
+import MfaSettings from '../components/MfaSettings'
 import { useAuth } from '../context/AuthContext'
 
 export function AdminUsersPage() {
@@ -100,9 +101,9 @@ export function AdminUsersPage() {
   return (
     <div>
       <h1>Manajemen Pengguna</h1>
-      {tempPw && <div className="alert success">Password sementara untuk {tempPw.email} (tampil sekali): <b className="mono">{tempPw.password}</b></div>}
-      {notice && <div className="alert success">{notice}</div>}
-      {error && <div className="alert error">{error}</div>}
+      {tempPw && <div className="alert success" role="status">Password sementara untuk {tempPw.email} (tampil sekali): <b className="mono">{tempPw.password}</b></div>}
+      {notice && <div className="alert success" role="status">{notice}</div>}
+      {error && <div className="alert error" role="alert">{error}</div>}
       <div className="split">
         <div className="card">
           <table>
@@ -151,9 +152,9 @@ export function AdminUsersPage() {
           <div className="card">
             <h2>Ubah Data Diri</h2>
             <form onSubmit={saveProfile}>
-              <div className="field"><label>Nama lengkap *</label><input type="text" required minLength={3} maxLength={120} value={editing.full_name} onChange={(e) => setEditing({ ...editing, full_name: e.target.value })} /></div>
+              <div className="field"><label htmlFor="adminpages-1">Nama lengkap *</label><input id="adminpages-1" type="text" required minLength={3} maxLength={120} value={editing.full_name} onChange={(e) => setEditing({ ...editing, full_name: e.target.value })} /></div>
               {PROFILE_FIELDS.map(([key, label, max]) => (
-                <div key={key} className="field"><label>{label}</label><input type="text" maxLength={max} value={editing[key]} onChange={(e) => setEditing({ ...editing, [key]: e.target.value })} /></div>
+                <div key={key} className="field"><label htmlFor={`adminpages-2-${key}`}>{label}</label><input id={`adminpages-2-${key}`} type="text" maxLength={max} value={editing[key]} onChange={(e) => setEditing({ ...editing, [key]: e.target.value })} /></div>
               ))}
               <div className="row"><button className="btn">Simpan</button><button type="button" className="btn ghost" onClick={() => setEditing(null)}>Batal</button></div>
             </form>
@@ -162,14 +163,14 @@ export function AdminUsersPage() {
         <div className="card">
           <h2>Tambah Akun</h2>
           <form onSubmit={handleCreate}>
-            <div className="field"><label>Nama lengkap *</label><input type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} /></div>
-            <div className="field"><label>Email *</label><input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-            <div className="field"><label>Peran</label>
-              <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
+            <div className="field"><label htmlFor="adminpages-3">Nama lengkap *</label><input id="adminpages-3" type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} /></div>
+            <div className="field"><label htmlFor="adminpages-4">Email *</label><input id="adminpages-4" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+            <div className="field"><label htmlFor="adminpages-5">Peran</label>
+              <select id="adminpages-5" value={role} onChange={(e) => setRole(e.target.value as Role)}>
                 {assignable.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
               </select></div>
             {PROFILE_FIELDS.map(([key, label, max]) => (
-              <div key={key} className="field"><label>{label}</label><input type="text" maxLength={max} value={profile[key]} onChange={(e) => setProfile({ ...profile, [key]: e.target.value })} /></div>
+              <div key={key} className="field"><label htmlFor={`adminpages-6-${key}`}>{label}</label><input id={`adminpages-6-${key}`} type="text" maxLength={max} value={profile[key]} onChange={(e) => setProfile({ ...profile, [key]: e.target.value })} /></div>
             ))}
             <button className="btn block">Buat Akun</button>
           </form>
@@ -257,16 +258,19 @@ export function AccountPage() {
   }
 
   return (
+    <>
     <div className="narrow card">
       <h1>Pengaturan Akun</h1>
-      {msg && <div className="alert success">{msg}</div>}
-      {err && <div className="alert error">{err}</div>}
+      {msg && <div className="alert success" role="status">{msg}</div>}
+      {err && <div className="alert error" role="alert">{err}</div>}
       {user?.force_password_reset && <div className="alert">Ganti password sementara Anda untuk melanjutkan.</div>}
       <form onSubmit={handleSubmit}>
-        <div className="field"><label>Password saat ini</label><input type="password" required autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} /></div>
-        <div className="field"><label>Password baru (minimal 10 karakter)</label><input type="password" required minLength={10} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} /></div>
+        <div className="field"><label htmlFor="adminpages-7">Password saat ini</label><input id="adminpages-7" type="password" required autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} /></div>
+        <div className="field"><label htmlFor="adminpages-8">Password baru (minimal 10 karakter)</label><input id="adminpages-8" type="password" required minLength={10} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} /></div>
         <button className="btn">Simpan Password</button>
       </form>
     </div>
+    {user && !user.force_password_reset && <MfaSettings />}
+    </>
   )
 }

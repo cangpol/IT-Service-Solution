@@ -43,6 +43,25 @@ services:
     volumes:
       - uploads:/app/uploads
 
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGDATABASE: helpdesk_upitra
+      PGUSER: helpdesk_user
+      PGPASSWORD: ${POSTGRES_PASSWORD:?wajib diisi}
+      TZ: Asia/Jakarta
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - uploads:/uploads:ro
+      - ./backups:/backups
+      - ./deploy/backup.sh:/backup.sh:ro
+    entrypoint: ["sh", "/backup.sh"]
+
   frontend:
     image: nginx:1.27-alpine
     restart: unless-stopped

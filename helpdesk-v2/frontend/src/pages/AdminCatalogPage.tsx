@@ -73,8 +73,8 @@ export default function AdminCatalogPage() {
   return (
     <div>
       <h1>Katalog, SLA, Pengumuman &amp; Hari Libur</h1>
-      {notice && <div className="alert success">{notice}</div>}
-      {error && <div className="alert error">{error}</div>}
+      {notice && <div className="alert success" role="status">{notice}</div>}
+      {error && <div className="alert error" role="alert">{error}</div>}
       <div className="grid g2">
         <div className="card">
           <h2>Kategori Layanan</h2>

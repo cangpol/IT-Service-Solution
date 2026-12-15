@@ -60,8 +60,8 @@ export default function ProblemsPage() {
   return (
     <div>
       <h1>Problem Management &amp; Known Error (RCA)</h1>
-      {notice && <div className="alert success">{notice}</div>}
-      {error && <div className="alert error">{error}</div>}
+      {notice && <div className="alert success" role="status">{notice}</div>}
+      {error && <div className="alert error" role="alert">{error}</div>}
       <div className="split">
         <div className="card">
           <h2>Daftar Problem</h2>
@@ -88,16 +88,16 @@ export default function ProblemsPage() {
           <div className="card">
             <h2>{editing === null ? 'Buat Catatan Problem' : `Ubah ${detail?.problem.problem_number ?? ''}`}</h2>
             <form onSubmit={save}>
-              <div className="field"><label>Judul Problem *</label><input type="text" required minLength={5} maxLength={200} value={form.title} onChange={(e) => set({ title: e.target.value })} /></div>
+              <div className="field"><label htmlFor="problemspage-1">Judul Problem *</label><input id="problemspage-1" type="text" required minLength={5} maxLength={200} value={form.title} onChange={(e) => set({ title: e.target.value })} /></div>
               {editing !== null && (
-                <div className="field"><label>Status</label>
-                  <select value={form.status} onChange={(e) => set({ status: e.target.value })}>
+                <div className="field"><label htmlFor="problemspage-2">Status</label>
+                  <select id="problemspage-2" value={form.status} onChange={(e) => set({ status: e.target.value })}>
                     {Object.entries(PROBLEM_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                   </select></div>
               )}
-              <div className="field"><label>Root Cause (RCA)</label><textarea value={form.root_cause} onChange={(e) => set({ root_cause: e.target.value })} /></div>
-              <div className="field"><label>Workaround (KEDB)</label><textarea value={form.workaround} onChange={(e) => set({ workaround: e.target.value })} /></div>
-              {editing !== null && <div className="field"><label>Perbaikan permanen</label><textarea value={form.permanent_fix} onChange={(e) => set({ permanent_fix: e.target.value })} /></div>}
+              <div className="field"><label htmlFor="problemspage-3">Root Cause (RCA)</label><textarea id="problemspage-3" value={form.root_cause} onChange={(e) => set({ root_cause: e.target.value })} /></div>
+              <div className="field"><label htmlFor="problemspage-4">Workaround (KEDB)</label><textarea id="problemspage-4" value={form.workaround} onChange={(e) => set({ workaround: e.target.value })} /></div>
+              {editing !== null && <div className="field"><label htmlFor="problemspage-5">Perbaikan permanen</label><textarea id="problemspage-5" value={form.permanent_fix} onChange={(e) => set({ permanent_fix: e.target.value })} /></div>}
               <div className="row">
                 <button className="btn">Simpan Problem</button>
                 {editing !== null && <button type="button" className="btn ghost" onClick={() => open(null)}>Batal</button>}

@@ -22,6 +22,7 @@ infer = "0.16"
 image = "0.25"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 urlencoding = "2.1"
-printpdf = { version = "0.7", features = ["embedded_images", "font_subsetting"] }
+printpdf = { version = "0.13.2", default-features = false, features = ["images", "png", "jpeg"] }
 ttf-parser = "0.20"
 qrcode = { version = "0.14", default-features = false }
+totp-rs = { version = "6.0.0", default-features = false, features = ["std", "gen_secret", "otpauth"] }

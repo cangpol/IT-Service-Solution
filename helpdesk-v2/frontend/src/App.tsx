@@ -11,6 +11,7 @@ import TicketsPage from './pages/TicketsPage'
 import AdminSpecsPage from './pages/AdminSpecsPage'
 import TicketDetailPage from './pages/TicketDetailPage'
 import ProblemsPage from './pages/ProblemsPage'
+import ChangesPage from './pages/ChangesPage'
 import ReportsPage from './pages/ReportsPage'
 import {
   AdminLaptopDetailPage,
@@ -61,6 +62,7 @@ export default function App() {
           <Route path="/tickets" element={<RequireAuth><TicketsPage /></RequireAuth>} />
           <Route path="/tickets/:number" element={<RequireAuth><TicketDetailPage /></RequireAuth>} />
           <Route path="/problems" element={<RequireAuth><ProblemsPage /></RequireAuth>} />
+          <Route path="/changes" element={<RequireAuth><ChangesPage /></RequireAuth>} />
           <Route path="/reports" element={<RequireAuth><ReportsPage /></RequireAuth>} />
           <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
           <Route path="/admin/catalog" element={<RequireRole allow="admin"><AdminCatalogPage /></RequireRole>} />

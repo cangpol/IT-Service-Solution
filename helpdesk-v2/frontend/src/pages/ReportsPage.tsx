@@ -60,7 +60,7 @@ export default function ReportsPage() {
           <button className="btn sm ghost" onClick={() => window.print()}>Cetak Laporan KPI</button>
         </div>
       </div>
-      {error && <div className="alert error">{error.message}</div>}
+      {error && <div className="alert error" role="alert">{error.message}</div>}
 
       <div className="grid g3" style={{ marginBottom: 16 }}>
         {stats.map(([value, label]) => <div key={label} className="stat"><b>{value}</b><span>{label}</span></div>)}

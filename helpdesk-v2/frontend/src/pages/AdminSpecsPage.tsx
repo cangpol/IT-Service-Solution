@@ -52,8 +52,8 @@ export default function AdminSpecsPage() {
   return (
     <div>
       <h1>Master Data Spesifikasi Laptop</h1>
-      {notice && <div className="alert success">{notice}</div>}
-      {error && <div className="alert error">{error}</div>}
+      {notice && <div className="alert success" role="status">{notice}</div>}
+      {error && <div className="alert error" role="alert">{error}</div>}
       <div className="split">
         <div>
           {specs?.length === 0 && <p className="muted">Belum ada spesifikasi.</p>}

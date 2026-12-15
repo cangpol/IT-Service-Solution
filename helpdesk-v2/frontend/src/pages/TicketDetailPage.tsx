@@ -135,8 +135,8 @@ export default function TicketDetailPage() {
   return (
     <div>
       <p><Link to="/tickets" className="small">← Semua tiket</Link></p>
-      {err && <div className="alert error">{err}</div>}
-      {msg && <div className="alert success">{msg}</div>}
+      {err && <div className="alert error" role="alert">{err}</div>}
+      {msg && <div className="alert success" role="status">{msg}</div>}
 
       <div className="split">
         <div>
@@ -183,8 +183,8 @@ export default function TicketDetailPage() {
             {t.status !== 'closed' && (
               <form onSubmit={handleReply} style={{ marginTop: 14 }}>
                 <div className="field">
-                  <label>Kirim Balasan</label>
-                  <textarea required minLength={2} value={replyBody} onChange={(e) => setReplyBody(e.target.value)} />
+                  <label htmlFor="ticketdetailpage-1">Kirim Balasan</label>
+                  <textarea id="ticketdetailpage-1" required minLength={2} value={replyBody} onChange={(e) => setReplyBody(e.target.value)} />
                 </div>
                 <div className="row between">
                   <label className="small"><input type="checkbox" checked={isInternal} onChange={(e) => setIsInternal(e.target.checked)} /> Catatan internal</label>
@@ -230,29 +230,29 @@ export default function TicketDetailPage() {
                 <h3>Kelola Tiket</h3>
                 <form onSubmit={handleUpdate}>
                   <div className="field">
-                    <label>Prioritas</label>
-                    <select value={priority || t.priority} onChange={(e) => setPriority(e.target.value)}>
+                    <label htmlFor="ticketdetailpage-2">Prioritas</label>
+                    <select id="ticketdetailpage-2" value={priority || t.priority} onChange={(e) => setPriority(e.target.value)}>
                       {Object.entries(PRIORITY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                     </select>
                   </div>
                   <div className="field">
-                    <label>Ditugaskan ke</label>
-                    <select value={assignedTo || (t.assigned_to ? String(t.assigned_to) : '')} onChange={(e) => setAssignedTo(e.target.value)}>
+                    <label htmlFor="ticketdetailpage-3">Ditugaskan ke</label>
+                    <select id="ticketdetailpage-3" value={assignedTo || (t.assigned_to ? String(t.assigned_to) : '')} onChange={(e) => setAssignedTo(e.target.value)}>
                       <option value="">— pilih teknisi —</option>
                       {bundle.staff_list?.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
                     </select>
                   </div>
                   {t.status !== 'review' && <div className="field">
-                    <label>Ubah Status</label>
-                    <select value={status} onChange={(e) => setStatus(e.target.value)}>
+                    <label htmlFor="ticketdetailpage-4">Ubah Status</label>
+                    <select id="ticketdetailpage-4" value={status} onChange={(e) => setStatus(e.target.value)}>
                       <option value="">{STATUS_LABELS[t.status] || t.status} (saat ini)</option>
                       {bundle.transitions.map((tr) => <option key={tr} value={tr}>{STATUS_LABELS[tr] || tr}</option>)}
                     </select>
                     {bundle.needs_approval && !isAdmin && <div className="small muted">Kategori ini perlu persetujuan Admin sebelum dinyatakan selesai.</div>}
                   </div>}
                   <div className="field">
-                    <label>Catatan / alasan</label>
-                    <input type="text" value={note} onChange={(e) => setNote(e.target.value)} />
+                    <label htmlFor="ticketdetailpage-5">Catatan / alasan</label>
+                    <input id="ticketdetailpage-5" type="text" value={note} onChange={(e) => setNote(e.target.value)} />
                   </div>
                   <button className="btn block">Simpan</button>
                 </form>

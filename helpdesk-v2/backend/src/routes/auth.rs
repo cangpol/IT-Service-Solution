@@ -21,6 +21,8 @@ use std::net::SocketAddr;
 pub struct LoginPayload {
     pub email: String,
     pub password: String,
+    /// Kode autentikator, diisi bila akun memakai MFA.
+    pub code: Option<String>,
 }
 
 pub async fn login(
@@ -56,6 +58,20 @@ pub async fn login(
     }
 
     let user_id = row.unwrap().0;
+    let mfa_enabled: bool = sqlx::query_scalar("SELECT totp_enabled FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_one(&state.db)
+        .await?;
+    if mfa_enabled {
+        let Some(code) = payload.code.as_deref().filter(|c| !c.trim().is_empty()) else {
+            return Ok(Json(json!({ "mfa_required": true })).into_response());
+        };
+        // Kode salah dihitung sebagai login gagal agar 6 digit tidak bisa ditebak beruntun.
+        if !crate::services::mfa::consume_code(&state.db, user_id, code).await? {
+            record_login_attempt(&state.db, &email, &ip, false).await;
+            return Err(AppError::Unauthorized("Kode verifikasi salah atau sudah dipakai.".to_string()));
+        }
+    }
     record_login_attempt(&state.db, &email, &ip, true).await;
 
     let (raw_token, token_hash) = new_session_token();
@@ -80,7 +96,8 @@ pub async fn login(
     Ok((
         [(header::SET_COOKIE, cookie)],
         Json(json!({ "user": user })),
-    ))
+    )
+        .into_response())
 }
 
 pub async fn logout(

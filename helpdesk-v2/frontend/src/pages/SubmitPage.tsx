@@ -95,11 +95,11 @@ export default function SubmitPage() {
     return (
       <div className="narrow card">
         <h1>Tiket Anda sudah kami terima</h1>
-        <div className="alert success">
+        <div className="alert success" role="status">
           <div>Nomor Tiket: <b className="mono">{created.ticket_number}</b></div>
           <div>Kode Lacak (rahasia): <b className="mono">{created.token}</b></div>
         </div>
-        {uploadError && <div className="alert error">Lampiran tidak tersimpan: {uploadError} Coba lagi lewat Lacak Tiket.</div>}
+        {uploadError && <div className="alert error" role="alert">Lampiran tidak tersimpan: {uploadError} Coba lagi lewat Lacak Tiket.</div>}
         <p className="small muted">Simpan kode lacak ini sekarang. Kode hanya ditampilkan sekali dan diperlukan untuk memantau tiket tanpa login.</p>
         <Link to="/track" className="btn">Lacak Tiket Sekarang</Link>
       </div>
@@ -112,18 +112,18 @@ export default function SubmitPage() {
         <Announcements items={home?.announcements} />
         <Suggestions />
         <h1>Buat Tiket Pengaduan</h1>
-        {error && <div className="alert error">{error}</div>}
+        {error && <div className="alert error" role="alert">{error}</div>}
         {user && <div className="alert">Dikirim sebagai <b>{user.full_name}</b> ({user.email}).</div>}
         <form onSubmit={handleSubmit}>
           {!user && (
             <div className="grid g2">
               <div className="field">
-                <label>Nama lengkap *</label>
-                <input type="text" required minLength={3} value={reqName} onChange={(e) => setReqName(e.target.value)} />
+                <label htmlFor="submitpage-1">Nama lengkap *</label>
+                <input id="submitpage-1" type="text" required minLength={3} value={reqName} onChange={(e) => setReqName(e.target.value)} />
               </div>
               <div className="field">
-                <label>Email *</label>
-                <input type="email" required value={reqEmail} onChange={(e) => setReqEmail(e.target.value)} />
+                <label htmlFor="submitpage-2">Email *</label>
+                <input id="submitpage-2" type="email" required value={reqEmail} onChange={(e) => setReqEmail(e.target.value)} />
               </div>
             </div>
           )}
@@ -138,31 +138,31 @@ export default function SubmitPage() {
           )}
           <div className="grid g2">
             <div className="field">
-              <label>NIM / NIP</label>
-              <input type="text" value={reqIdent} onChange={(e) => setReqIdent(e.target.value)} />
+              <label htmlFor="submitpage-3">NIM / NIP</label>
+              <input id="submitpage-3" type="text" value={reqIdent} onChange={(e) => setReqIdent(e.target.value)} />
             </div>
             <div className="field">
-              <label>No. Telepon / WhatsApp</label>
-              <input type="tel" value={reqPhone} onChange={(e) => setReqPhone(e.target.value)} />
+              <label htmlFor="submitpage-4">No. Telepon / WhatsApp</label>
+              <input id="submitpage-4" type="tel" value={reqPhone} onChange={(e) => setReqPhone(e.target.value)} />
             </div>
           </div>
           <div className="grid g2">
             <div className="field">
-              <label>Kategori *</label>
-              <select required value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              <label htmlFor="submitpage-5">Kategori *</label>
+              <select id="submitpage-5" required value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
                 <option value="">Pilih kategori…</option>
                 {home?.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </div>
             <div className="field">
-              <label>Lokasi</label>
-              <input type="text" list="lokasi-kampus" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Gedung / Ruang" />
+              <label htmlFor="submitpage-6">Lokasi</label>
+              <input id="submitpage-6" type="text" list="lokasi-kampus" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Gedung / Ruang" />
             </div>
           </div>
           {home?.assets && home.assets.length > 0 && (
             <div className="field">
-              <label>Perangkat / Aset IT (opsional)</label>
-              <select value={assetId} onChange={(e) => setAssetId(e.target.value)}>
+              <label htmlFor="submitpage-7">Perangkat / Aset IT (opsional)</label>
+              <select id="submitpage-7" value={assetId} onChange={(e) => setAssetId(e.target.value)}>
                 <option value="">— tidak spesifik —</option>
                 {home.assets.map((a) => (
                   <option key={a.id} value={a.id}>[{a.asset_tag}] {a.name} — {a.location}</option>
@@ -172,15 +172,15 @@ export default function SubmitPage() {
           )}
           <div className="grid g2">
             <div className="field">
-              <label>Jenis Laporan</label>
-              <select value={ticketType} onChange={(e) => setTicketType(e.target.value)}>
+              <label htmlFor="submitpage-8">Jenis Laporan</label>
+              <select id="submitpage-8" value={ticketType} onChange={(e) => setTicketType(e.target.value)}>
                 <option value="incident">Insiden / Gangguan</option>
                 <option value="service_request">Permintaan Layanan</option>
               </select>
             </div>
             <div className="field">
-              <label>Tingkat Urgensi</label>
-              <select value={urgency} onChange={(e) => setUrgency(e.target.value)}>
+              <label htmlFor="submitpage-9">Tingkat Urgensi</label>
+              <select id="submitpage-9" value={urgency} onChange={(e) => setUrgency(e.target.value)}>
                 <option value="low">Rendah</option>
                 <option value="medium">Sedang</option>
                 <option value="high">Tinggi</option>
@@ -188,8 +188,8 @@ export default function SubmitPage() {
             </div>
           </div>
           <div className="field">
-            <label>Judul masalah *</label>
-            <input type="text" list="contoh-kendala" required minLength={5} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Contoh: Wifi lemot di Gedung A" />
+            <label htmlFor="submitpage-10">Judul masalah *</label>
+            <input id="submitpage-10" type="text" list="contoh-kendala" required minLength={5} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Contoh: Wifi lemot di Gedung A" />
             {suggestions.length > 0 && (
               <div className="small muted" style={{ marginTop: 6 }}>
                 Panduan terkait:{' '}
@@ -200,8 +200,8 @@ export default function SubmitPage() {
             )}
           </div>
           <div className="field">
-            <label>Uraian masalah *</label>
-            <textarea required minLength={10} value={description} onChange={(e) => setDescription(e.target.value)} />
+            <label htmlFor="submitpage-11">Uraian masalah *</label>
+            <textarea id="submitpage-11" required minLength={10} value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
           <AttachmentInput files={files} onChange={setFiles} />
           <div className="field">

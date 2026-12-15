@@ -522,7 +522,7 @@ async fn manageable_user(db: &sqlx::PgPool, actor: &AuthUser, id: i64) -> Result
     Ok((email, role))
 }
 
-async fn audit(db: &sqlx::PgPool, user: &AuthUser, action: &str, target: &str) {
+pub(crate) async fn audit(db: &sqlx::PgPool, user: &AuthUser, action: &str, target: &str) {
     let _ = sqlx::query("INSERT INTO audit_logs (actor_id, actor_name, action, target) VALUES ($1, $2, $3, $4)")
         .bind(user.id)
         .bind(&user.full_name)
@@ -542,7 +542,7 @@ pub async fn reset_user_password(
     let pw_hash = crate::services::auth::hash_password(&temp_pw)?;
 
     let mut tx = state.db.begin().await?;
-    sqlx::query("UPDATE users SET password_hash = $1, force_password_reset = TRUE, updated_at = NOW() WHERE id = $2")
+    sqlx::query("UPDATE users SET password_hash = $1, force_password_reset = TRUE, totp_enabled = FALSE, totp_secret = NULL, totp_last_step = NULL, updated_at = NOW() WHERE id = $2")
         .bind(pw_hash)
         .bind(id)
         .execute(&mut *tx)

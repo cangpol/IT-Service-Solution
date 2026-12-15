@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { BookOpen, Laptop, Search, Send } from 'lucide-react'
 import { apiFetch, HomeData } from '../api/client'
 import Announcements from '../components/Announcements'
 
@@ -13,35 +14,31 @@ export default function HomePage() {
     <div>
       <Announcements items={data?.announcements} />
 
-      <div className="card" style={{ background: 'linear-gradient(135deg, #0a2a66, #1d4ed8)', color: '#fff' }}>
-        <span className="small" style={{ opacity: 0.85 }}>Layanan IT Kampus UPITRA</span>
-        <h1 style={{ margin: '6px 0 8px' }}>Ada kendala IT? Laporkan, kami tindak lanjuti.</h1>
-        <p style={{ maxWidth: 620, opacity: 0.9 }}>
-          Buat tiket pengaduan untuk jaringan, perangkat, akun, atau aplikasi kampus. Pantau progresnya kapan saja dengan nomor tiket dan kode lacak.
-        </p>
-        <div className="row" style={{ marginTop: 14 }}>
-          <Link to="/submit" className="btn" style={{ background: '#fff', color: '#0a2a66', borderColor: '#fff' }}>Lapor Kendala</Link>
-          <Link to="/track" className="btn ghost" style={{ color: '#fff', borderColor: 'rgba(255,255,255,0.6)' }}>Lacak Tiket</Link>
+      <div className="hero home">
+        <div>
+          <span className="eyebrow">Layanan IT Kampus UPITRA</span>
+          <h1>Ada kendala IT? Laporkan, kami tindak lanjuti.</h1>
+          <p>Jaringan, perangkat, akun, atau aplikasi kampus. Pantau progresnya kapan saja dengan nomor tiket dan kode lacak, tanpa perlu akun.</p>
+          <div className="row">
+            <Link to="/submit" className="btn">Lapor Kendala</Link>
+            <Link to="/track" className="btn ghost">Lacak Tiket</Link>
+          </div>
         </div>
       </div>
 
-      <div className="grid g3">
-        <Link to="/submit" className="card">
-          <h3>Buat Tiket</h3>
-          <p className="small muted">Laporkan kendala sebagai mahasiswa, dosen, tamu, atau tenaga kependidikan.</p>
-        </Link>
-        <Link to="/track" className="card">
-          <h3>Lacak Tiket</h3>
-          <p className="small muted">Cek status, lihat respons tim IT, atau kirim ulang kode lacak.</p>
-        </Link>
-        <Link to="/laptop" className="card">
-          <h3>Permintaan Laptop</h3>
-          <p className="small muted">Ajukan kebutuhan laptop dan unduh surat rekomendasi setelah disetujui.</p>
-        </Link>
-        <Link to="/blog" className="card">
-          <h3>Blog Teknis</h3>
-          <p className="small muted">Panduan dan informasi teknis dari Biro Teknologi Informasi.</p>
-        </Link>
+      <div className="grid g4">
+        {([
+          ['/submit', Send, 'Buat Tiket', 'Laporkan kendala sebagai mahasiswa, dosen, tamu, atau tenaga kependidikan.'],
+          ['/track', Search, 'Lacak Tiket', 'Cek status, lihat respons tim IT, atau kirim ulang kode lacak.'],
+          ['/laptop', Laptop, 'Permintaan Laptop', 'Ajukan kebutuhan laptop dan unduh surat rekomendasi setelah disetujui.'],
+          ['/blog', BookOpen, 'Blog Teknis', 'Panduan dan informasi teknis dari Biro Teknologi Informasi.'],
+        ] as const).map(([to, Icon, title, text]) => (
+          <Link key={to} to={to} className="card feature">
+            <span><Icon size={22} aria-hidden /></span>
+            <h3>{title}</h3>
+            <p>{text}</p>
+          </Link>
+        ))}
       </div>
 
       {data?.articles && data.articles.length > 0 && (
