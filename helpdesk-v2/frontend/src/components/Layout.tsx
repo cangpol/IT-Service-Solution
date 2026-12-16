@@ -21,7 +21,7 @@ type Item = [string, string, LucideIcon]
 
 /** Pengelola memakai sidebar; pengunjung memakai header publik. */
 export default function Layout() {
-  const { user, isAdmin, isSuperadmin, logout } = useAuth()
+  const { user, isStaff, isAdmin, isSuperadmin, logout } = useAuth()
   const navigate = useNavigate()
   const { pathname } = useLocation()
 
@@ -39,7 +39,7 @@ export default function Layout() {
     navigate('/')
   }
 
-  if (!user) {
+  if (!user || !isStaff) {
     return (
       <>
         <a href="#konten" className="skip">Lompat ke konten</a>
@@ -57,7 +57,14 @@ export default function Layout() {
               <NavLink to="/track">Lacak Tiket</NavLink>
               <NavLink to="/laptop">Permintaan Laptop</NavLink>
               <NavLink to="/blog">Blog Teknis</NavLink>
-              <NavLink to="/login" className="btn sm">Masuk Pengelola</NavLink>
+              {user ? (
+                <>
+                  <NavLink to="/account">Akun</NavLink>
+                  <button className="btn sm ghost" onClick={handleLogout}><LogOut size={16} aria-hidden />Keluar</button>
+                </>
+              ) : (
+                <NavLink to="/login" className="btn sm">Masuk</NavLink>
+              )}
             </nav>
           </div>
         </header>
@@ -67,9 +74,25 @@ export default function Layout() {
           </div>
         </main>
         <footer className="footer">
-          <div className="wrap row between">
-            <span>© {new Date().getFullYear()} Universitas Pignatelli Triputra</span>
-            <span>IT Helpdesk · Biro Teknologi Informasi</span>
+          <div className="wrap">
+            <div className="footer-grid">
+              <div>
+                <b>IT Helpdesk UPITRA</b>
+                <p>Layanan bantuan teknologi informasi Universitas Pignatelli Triputra, dikelola oleh Biro Teknologi Informasi.</p>
+              </div>
+              <nav aria-label="Layanan">
+                <b>Layanan</b>
+                <Link to="/submit">Buat tiket</Link>
+                <Link to="/track">Lacak tiket</Link>
+                <Link to="/laptop">Permintaan laptop</Link>
+              </nav>
+              <nav aria-label="Bantuan">
+                <b>Bantuan</b>
+                <Link to="/blog">Blog teknis</Link>
+                <Link to={user ? '/account' : '/login'}>{user ? 'Akun saya' : 'Masuk'}</Link>
+              </nav>
+            </div>
+            <div className="footer-bottom">© {new Date().getFullYear()} Universitas Pignatelli Triputra</div>
           </div>
         </footer>
       </>
@@ -87,7 +110,7 @@ export default function Layout() {
     ]],
     ['Konten', [
       ['/blog', 'Blog Teknis', BookOpen],
-      ...(isAdmin ? [['/admin/kb', 'Kelola Artikel', FilePenLine] as Item] : []),
+      ...(isAdmin ? [['/admin/kb', 'Kelola Blog', FilePenLine] as Item] : []),
     ]],
     ...(isAdmin
       ? [

@@ -439,7 +439,7 @@ pub async fn delete_asset(State(state): State<AppState>, user: AuthUser, Path(id
 pub async fn list_users(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<AuthUser>>, AppError> {
     require_admin(&user)?;
     let rows = sqlx::query_as::<_, AuthUser>(
-        "SELECT id, username, email, full_name, identifier, department, phone, role, is_active, force_password_reset FROM users WHERE role IN ('superadmin', 'admin', 'technician') ORDER BY id",
+        "SELECT id, username, email, full_name, identifier, department, phone, role, is_active, force_password_reset FROM users WHERE role IN ('superadmin', 'admin', 'technician', 'dosen', 'tendik') ORDER BY id",
     )
     .fetch_all(&state.db)
     .await?;
@@ -586,13 +586,14 @@ pub struct KbAdminRow {
     pub category: String,
     pub excerpt: String,
     pub body: String,
+    pub body_format: String,
     pub is_published: bool,
 }
 
 pub async fn list_kb(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<KbAdminRow>>, AppError> {
     require_admin(&user)?;
     let rows = sqlx::query_as::<_, KbAdminRow>(
-        "SELECT id, title, category, excerpt, body, is_published FROM kb_articles ORDER BY id DESC",
+        "SELECT id, title, category, excerpt, body, body_format, is_published FROM kb_articles ORDER BY id DESC",
     )
     .fetch_all(&state.db)
     .await?;
@@ -606,6 +607,8 @@ pub struct SaveKbPayload {
     pub category: String,
     pub excerpt: String,
     pub body: String,
+    #[serde(default)]
+    pub body_format: Option<String>,
     pub is_published: bool,
 }
 
@@ -615,7 +618,16 @@ pub async fn save_kb(
     Json(p): Json<SaveKbPayload>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     require_admin(&user)?;
-    for (label, value, max) in [("Judul", &p.title, 200), ("Kategori", &p.category, 100), ("Ringkasan", &p.excerpt, 300), ("Isi", &p.body, 20000)] {
+    let format = p.body_format.as_deref().unwrap_or("text");
+    let (body, max_body) = match format {
+        "text" => (p.body.trim().to_string(), 20_000),
+        "html" => (crate::services::media::sanitize_article(&p.body), 100_000),
+        _ => return Err(AppError::BadRequest("Format isi artikel tidak valid.".to_string())),
+    };
+    if format == "html" && !crate::services::media::has_content(&body) {
+        return Err(AppError::BadRequest("Isi artikel wajib diisi.".to_string()));
+    }
+    for (label, value, max) in [("Judul", &p.title, 200), ("Kategori", &p.category, 100), ("Ringkasan", &p.excerpt, 300), ("Isi", &body, max_body)] {
         let len = value.trim().chars().count();
         if len == 0 || len > max {
             return Err(AppError::BadRequest(format!("{label} wajib diisi (maks. {max} karakter).")));
@@ -623,15 +635,16 @@ pub async fn save_kb(
     }
 
     let sql = match p.id {
-        Some(_) => "UPDATE kb_articles SET title = $1, category = $2, excerpt = $3, body = $4, is_published = $5, updated_at = NOW() WHERE id = $6 RETURNING id",
-        None => "INSERT INTO kb_articles (title, category, excerpt, body, is_published, author) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+        Some(_) => "UPDATE kb_articles SET title = $1, category = $2, excerpt = $3, body = $4, is_published = $5, body_format = $6, updated_at = NOW() WHERE id = $7 RETURNING id",
+        None => "INSERT INTO kb_articles (title, category, excerpt, body, is_published, body_format, author) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
     };
     let mut query = sqlx::query_scalar::<_, i64>(sql)
         .bind(p.title.trim())
         .bind(p.category.trim())
         .bind(p.excerpt.trim())
-        .bind(p.body.trim())
-        .bind(p.is_published);
+        .bind(&body)
+        .bind(p.is_published)
+        .bind(format);
     query = match p.id {
         Some(id) => query.bind(id),
         None => query.bind(&user.full_name),

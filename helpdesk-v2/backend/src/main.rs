@@ -156,6 +156,8 @@ async fn main() {
         .route("/api/admin/users/:id/reset", post(routes::admin::reset_user_password))
         .route("/api/admin/kb", get(routes::admin::list_kb).post(routes::admin::save_kb))
         .route("/api/admin/kb/:id", delete(routes::admin::delete_kb))
+        .route("/api/admin/media", post(routes::media::upload).layer(DefaultBodyLimit::max(services::media::MAX_BYTES + 64 * 1024)))
+        .route("/api/media/:name", get(routes::media::show))
         // Permintaan laptop: publik (kode lacak), keputusan Admin, master spesifikasi
         .route("/api/laptop/meta", get(routes::laptop::meta))
         .route("/api/laptop", post(routes::laptop::create))
@@ -163,6 +165,8 @@ async fn main() {
         .route("/api/laptop/track", post(routes::laptop::track))
         .route("/api/laptop/track/cancel", post(routes::laptop::cancel))
         .route("/api/laptop/track/letter", get(routes::laptop::track_letter))
+        .route("/api/laptop/mine", get(routes::laptop::mine))
+        .route("/api/laptop/:id/cancel", post(routes::laptop::cancel_mine))
         .route("/api/laptop/:id", get(routes::laptop::show))
         .route("/api/laptop/:id/letter", get(routes::laptop::letter))
         .route("/api/admin/laptop", get(routes::laptop::admin_list))

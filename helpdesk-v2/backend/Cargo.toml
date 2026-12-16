@@ -26,3 +26,5 @@ printpdf = { version = "0.13.2", default-features = false, features = ["images",
 ttf-parser = "0.20"
 qrcode = { version = "0.14", default-features = false }
 totp-rs = { version = "6.0.0", default-features = false, features = ["std", "gen_secret", "otpauth"] }
+rusty-s3 = "0.12.0"
+ammonia = "4"

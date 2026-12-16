@@ -20,3 +20,6 @@ helpdesk-v2/backend/uploads/*
 *.log
 .DS_Store
 .vscode/
+
+# Gambar blog (data MinIO) di server
+/media/

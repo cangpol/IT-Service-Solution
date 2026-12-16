@@ -32,6 +32,14 @@ else
   echo "  skip $name (no such volume)"
 fi
 
+media=$(cd .. && pwd)/media
+if [ -d "$media" ]; then
+  out="$BACKUP_DIR/uploads/helpdesk-media_${stamp}.tar.gz"
+  docker run --rm -v "$media":/data:ro alpine:3 tar czf - -C /data . > "$out.part"
+  mv "$out.part" "$out"
+  echo "  files media -> $out ($(du -h "$out" | cut -f1))"
+fi
+
 find "$BACKUP_DIR/db" "$BACKUP_DIR/uploads" -type f -name 'helpdesk*' -mtime +"$KEEP_DAYS" -print -delete
 
 echo "[$(date -Is)] helpdesk backup done"

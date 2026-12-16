@@ -50,6 +50,10 @@ docker compose stop helpdesk-api
 docker compose exec -T helpdesk-db pg_restore -U helpdesk_user -d helpdesk_upitra --clean --if-exists < /opt/upitra/backups/db/helpdesk_DATE.dump
 docker run --rm -i -v upitra-helpdesk_uploads:/data alpine:3 tar xzf - -C /data < /opt/upitra/backups/uploads/helpdesk-uploads_DATE.tar.gz
 docker compose start helpdesk-api
+# Blog images (folder media/ next to the code):
+docker compose stop helpdesk-minio
+docker run --rm -i -v "$(cd .. && pwd)/media":/data alpine:3 tar xzf - -C /data < /opt/upitra/backups/uploads/helpdesk-media_DATE.tar.gz
+docker compose start helpdesk-minio
 ```
 
 Never run `docker compose down -v`: it deletes the database and the attachments.

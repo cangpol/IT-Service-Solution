@@ -7,3 +7,4 @@ pub mod spam;
 pub mod throttle;
 pub mod ticket;
 pub mod mfa;
+pub mod media;

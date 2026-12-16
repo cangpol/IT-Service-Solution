@@ -294,6 +294,7 @@ pub async fn list_tickets(
     user: AuthUser,
     Query(q): Query<TicketListQuery>,
 ) -> Result<Json<serde_json::Value>, AppError> {
+    require_staff(&user)?;
     let staff = user.is_staff();
     let page = q.page.unwrap_or(1).clamp(1, 1_000_000);
     let text = |v: &Option<String>| v.clone().filter(|s| !s.trim().is_empty());
@@ -396,6 +397,7 @@ pub async fn show_ticket(
     user: AuthUser,
     Path(number): Path<String>,
 ) -> Result<Json<serde_json::Value>, AppError> {
+    require_staff(&user)?;
     let (id, _) = authorize_ticket(&state.db, &number, &user).await?;
     load_ticket_bundle(&state.db, id, user.is_staff()).await.map(Json)
 }
@@ -618,6 +620,7 @@ pub async fn reply_ticket(
     Path(number): Path<String>,
     Json(payload): Json<ReplyPayload>,
 ) -> Result<Json<serde_json::Value>, AppError> {
+    require_staff(&user)?;
     let (ticket_id, _) = authorize_ticket(&state.db, &number, &user).await?;
     let body = payload.body.trim();
     if body.chars().count() < 2 {
@@ -731,6 +734,7 @@ pub async fn upload_attachment(
     Path(number): Path<String>,
     mut multipart: Multipart,
 ) -> Result<Json<serde_json::Value>, AppError> {
+    require_staff(&user)?;
     let (ticket_id, _) = authorize_ticket(&state.db, &number, &user).await?;
     let mut count = 0usize;
 

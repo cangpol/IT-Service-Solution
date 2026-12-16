@@ -1,4 +1,4 @@
-//! Permintaan laptop Dosen/Tendik (tanpa akun, pakai kode lacak), keputusan Admin, master spesifikasi, penandatangan
+//! Permintaan laptop Dosen/Tendik (wajib akun; kode lacak hanya untuk permintaan lama), keputusan Admin, master spesifikasi, penandatangan
 //! (Superadmin), surat rekomendasi PDF, dan verifikasi keaslian publik.
 
 use crate::{
@@ -109,14 +109,11 @@ pub async fn meta() -> Json<serde_json::Value> {
 }
 
 // ---------------------------------------------------------------------------
-// Pemohon (tanpa login)
+// Pemohon (akun Dosen/Tendik)
 // ---------------------------------------------------------------------------
 
 #[derive(Deserialize)]
 pub struct CreatePayload {
-    pub full_name: String,
-    pub email: String,
-    pub staff_type: String,
     pub department: String,
     pub identifier: Option<String>,
     pub usage_type: String,
@@ -124,28 +121,18 @@ pub struct CreatePayload {
     pub current_device: Option<String>,
     pub needed_by: Option<String>,
     pub privacy_consent: bool,
-    pub website: Option<String>,
 }
 
-pub async fn create(State(state): State<AppState>, Json(p): Json<CreatePayload>) -> Result<Json<serde_json::Value>, AppError> {
-    if p.website.as_deref().is_some_and(|s| !s.is_empty()) {
-        return Ok(Json(json!({ "request_number": "LPT-0000-0000", "token": "IGNORED" })));
+pub async fn create(State(state): State<AppState>, user: AuthUser, Json(p): Json<CreatePayload>) -> Result<Json<serde_json::Value>, AppError> {
+    if !matches!(user.role.as_str(), "dosen" | "tendik") {
+        return Err(AppError::Forbidden("Permintaan laptop hanya untuk akun Dosen dan Tendik.".to_string()));
     }
     if !p.privacy_consent {
         return Err(AppError::BadRequest("Anda harus menyetujui pemrosesan data pribadi sesuai UU PDP.".to_string()));
     }
-    let name = clean(&Some(p.full_name.clone()), 120)?
-        .filter(|n| n.chars().count() >= 3)
-        .ok_or_else(|| AppError::BadRequest("Nama lengkap wajib diisi.".to_string()))?;
-    let email = p.email.trim().to_lowercase();
-    let domain = email.rsplit_once('@').map(|(_, d)| d).unwrap_or("");
-    let domains = &state.config.campus_email_domains;
-    if domain.is_empty() || email.len() > 190 || (!domains.is_empty() && !domains.iter().any(|d| d == domain)) {
-        return Err(AppError::BadRequest(format!("Gunakan email kampus ({}).", domains.join(" / "))));
-    }
-    if !svc::is_key(&svc::STAFF_TYPES, &p.staff_type) {
-        return Err(AppError::BadRequest("Status kepegawaian tidak valid.".to_string()));
-    }
+    // Identitas dan status kepegawaian diambil dari akun, bukan dari isian form.
+    let name = user.full_name.clone();
+    let email = user.email.to_lowercase();
     if !svc::is_key(&svc::USAGE_TYPES, &p.usage_type) {
         return Err(AppError::BadRequest("Pilih kebutuhan utama.".to_string()));
     }
@@ -172,7 +159,6 @@ pub async fn create(State(state): State<AppState>, Json(p): Json<CreatePayload>)
     };
     let identifier = clean(&p.identifier, 40)?;
     let current_device = clean(&p.current_device, 255)?;
-    let token = new_tracking_token();
 
     // Nomor permintaan berurutan per tahun: LPT-2026-0001 (dikunci agar tidak bentrok).
     let (year, _) = svc::now_year_month();
@@ -190,7 +176,7 @@ pub async fn create(State(state): State<AppState>, Json(p): Json<CreatePayload>)
 
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO laptop_requests (request_number, requester_name, requester_email, requester_identifier, department,
-            staff_type, usage_type, reason, current_device, needed_by, status, tracking_token_hash)
+            staff_type, usage_type, reason, current_device, needed_by, status, user_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'submitted', $11) RETURNING id",
     )
     .bind(&number)
@@ -198,12 +184,12 @@ pub async fn create(State(state): State<AppState>, Json(p): Json<CreatePayload>)
     .bind(&email)
     .bind(identifier)
     .bind(&department)
-    .bind(&p.staff_type)
+    .bind(&user.role)
     .bind(&p.usage_type)
     .bind(&reason)
     .bind(current_device)
     .bind(needed_by)
-    .bind(hash_tracking_token(&token))
+    .bind(user.id)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -213,7 +199,7 @@ pub async fn create(State(state): State<AppState>, Json(p): Json<CreatePayload>)
         state.config.clone(),
         email,
         format!("[{number}] Permintaan laptop diterima"),
-        format!("Halo {name},\n\nPermintaan Anda diterima.\nNomor: {number}\nKode lacak: {token}\nPantau di {base}/laptop/lacak\n\nIT Helpdesk UPITRA"),
+        format!("Halo {name},\n\nPermintaan Anda diterima.\nNomor: {number}\nPantau di {base}/laptop (masuk dengan akun Anda).\n\nIT Helpdesk UPITRA"),
     );
     for to in notifier::admin_emails(&state.db).await {
         notifier::send_async(
@@ -224,7 +210,27 @@ pub async fn create(State(state): State<AppState>, Json(p): Json<CreatePayload>)
         );
     }
 
-    Ok(Json(json!({ "request_number": number, "token": token })))
+    Ok(Json(json!({ "id": id, "request_number": number })))
+}
+
+pub async fn mine(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<LaptopRequest>>, AppError> {
+    let rows = sqlx::query_as::<_, LaptopRequest>(&format!("SELECT {SELECT_COLS} FROM laptop_requests WHERE user_id = $1 ORDER BY id DESC"))
+        .bind(user.id)
+        .fetch_all(&state.db)
+        .await?;
+    Ok(Json(rows.into_iter().map(for_requester).collect()))
+}
+
+pub async fn cancel_mine(State(state): State<AppState>, user: AuthUser, Path(id): Path<i64>) -> Result<Json<serde_json::Value>, AppError> {
+    let res = sqlx::query("UPDATE laptop_requests SET status = 'cancelled', updated_at = NOW() WHERE id = $1 AND user_id = $2 AND status IN ('submitted', 'verified')")
+        .bind(id)
+        .bind(user.id)
+        .execute(&state.db)
+        .await?;
+    if res.rows_affected() == 0 {
+        return Err(AppError::BadRequest("Permintaan tidak ditemukan atau sudah diputuskan.".to_string()));
+    }
+    Ok(Json(json!({ "ok": true })))
 }
 
 #[derive(Deserialize)]
@@ -247,11 +253,15 @@ async fn find_by_token(db: &PgPool, number: &str, token: &str) -> Result<LaptopR
 }
 
 /// Catatan Admin baru boleh dilihat pemohon setelah ada keputusan.
-fn public_view(mut r: LaptopRequest) -> Json<serde_json::Value> {
+fn for_requester(mut r: LaptopRequest) -> LaptopRequest {
     if !matches!(r.status.as_str(), "approved" | "rejected") {
         r.admin_note = None;
     }
-    Json(json!({ "request": r }))
+    r
+}
+
+fn public_view(r: LaptopRequest) -> Json<serde_json::Value> {
+    Json(json!({ "request": for_requester(r) }))
 }
 
 pub async fn track(State(state): State<AppState>, Json(p): Json<TrackPayload>) -> Result<Json<serde_json::Value>, AppError> {
@@ -280,7 +290,7 @@ pub async fn resend(State(state): State<AppState>, Json(p): Json<ResendPayload>)
     let token = new_tracking_token();
     let number = p.request_number.trim().to_uppercase();
     let row: Option<String> = sqlx::query_scalar(
-        "UPDATE laptop_requests SET tracking_token_hash = $1 WHERE request_number = $2 AND LOWER(requester_email) = $3 RETURNING requester_email",
+        "UPDATE laptop_requests SET tracking_token_hash = $1 WHERE request_number = $2 AND LOWER(requester_email) = $3 AND user_id IS NULL RETURNING requester_email",
     )
     .bind(hash_tracking_token(&token))
     .bind(&number)
@@ -324,8 +334,10 @@ pub async fn letter(
     Path(id): Path<i64>,
     Query(q): Query<LetterQuery>,
 ) -> Result<impl IntoResponse, AppError> {
-    require_admin(&user)?;
     let r = find(&state.db, id).await?;
+    if !user.is_admin() && r.user_id != Some(user.id) {
+        return Err(AppError::NotFound("Permintaan tidak ditemukan.".to_string()));
+    }
     let pdf = build_letter(&state, &r).await?;
     Ok(pdf_response(&r, pdf, q.download.as_deref() == Some("1")))
 }
@@ -622,11 +634,16 @@ pub async fn review(
             if ok { "DISETUJUI" } else { "DITOLAK" }
         );
         if ok {
+            let base = state.config.frontend_url.trim_end_matches('/');
+            // Permintaan lama (sebelum wajib akun) diambil dengan kode lacak.
+            let how = if r.user_id.is_some() {
+                format!("{base}/laptop (masuk dengan akun Anda)")
+            } else {
+                format!("{base}/laptop/lacak (nomor {} dan kode lacak Anda)", r.request_number)
+            };
             body.push_str(&format!(
-                "Surat rekomendasi nomor {} dapat diunduh di {}/laptop/lacak (nomor {} dan kode lacak Anda) lalu diserahkan ke bagian pengadaan.\n",
-                r.letter_number.clone().unwrap_or_default(),
-                state.config.frontend_url.trim_end_matches('/'),
-                r.request_number
+                "Surat rekomendasi nomor {} dapat diunduh di {how} lalu diserahkan ke bagian pengadaan.\n",
+                r.letter_number.clone().unwrap_or_default()
             ));
         }
         if let Some(n) = &r.admin_note {

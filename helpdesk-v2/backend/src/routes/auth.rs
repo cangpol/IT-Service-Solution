@@ -289,7 +289,7 @@ pub async fn office365_callback(
 
     // SSO hanya untuk akun pengelola yang sudah dibuat Admin; tidak membuat akun baru.
     let user_id: i64 = sqlx::query_scalar(
-        "SELECT id FROM users WHERE LOWER(email) = $1 AND is_active = TRUE AND role IN ('superadmin', 'admin', 'technician')",
+        "SELECT id FROM users WHERE LOWER(email) = $1 AND is_active = TRUE AND role IN ('superadmin', 'admin', 'technician', 'dosen', 'tendik')",
     )
     .bind(&email)
     .fetch_optional(&state.db)

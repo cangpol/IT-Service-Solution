@@ -1,10 +1,11 @@
 import { FormEvent, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { apiFetch } from '../api/client'
+import { LifeBuoy } from 'lucide-react'
+import { apiFetch, User } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 
-export function LoginPage({ title = 'Masuk Pengelola' }: { title?: string }) {
+export function LoginPage({ title = 'Masuk' }: { title?: string }) {
   const { refresh } = useAuth()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
@@ -22,7 +23,7 @@ export function LoginPage({ title = 'Masuk Pengelola' }: { title?: string }) {
     e.preventDefault()
     setError('')
     try {
-      const res = await apiFetch<{ mfa_required?: boolean }>('/api/auth/login', {
+      const res = await apiFetch<{ mfa_required?: boolean; user?: User }>('/api/auth/login', {
         method: 'POST',
         body: JSON.stringify({ email, password, code }),
       })
@@ -31,15 +32,17 @@ export function LoginPage({ title = 'Masuk Pengelola' }: { title?: string }) {
         return
       }
       await refresh()
-      navigate('/dashboard')
+      navigate(res.user?.role === 'dosen' || res.user?.role === 'tendik' ? '/laptop' : '/dashboard')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login gagal')
     }
   }
 
   return (
-    <div className="narrow card">
+    <div className="card gate">
+      <span className="gate-icon"><LifeBuoy size={30} aria-hidden /></span>
       <h1>{title}</h1>
+      <p>Untuk Dosen, Tendik, dan tim IT Helpdesk. Akun dibuat oleh Biro Teknologi Informasi.</p>
       {error && <div className="alert error" role="alert">{error}</div>}
       <form onSubmit={handleSubmit}>
         <div className="field">

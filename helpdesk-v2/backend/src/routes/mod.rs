@@ -6,3 +6,4 @@ pub mod reports;
 pub mod tickets;
 pub mod changes;
 pub mod mfa;
+pub mod media;

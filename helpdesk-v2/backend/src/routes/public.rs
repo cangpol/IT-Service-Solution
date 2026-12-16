@@ -51,6 +51,7 @@ pub struct KbDetail {
     pub category: String,
     pub excerpt: String,
     pub body: String,
+    pub body_format: String,
     pub author: Option<String>,
     pub created_at: DateTime<Utc>,
     pub views: i32,
@@ -96,7 +97,7 @@ pub async fn home(State(state): State<AppState>, user: Option<AuthUser>) -> Resu
     let assets = sqlx::query_as::<_, AssetOption>(
         "SELECT id, asset_tag, name, location FROM assets WHERE status != 'retired' AND $1 ORDER BY location, name",
     )
-    .bind(user.is_some())
+    .bind(user.as_ref().is_some_and(|u| u.is_staff()))
     .fetch_all(&state.db)
     .await?;
 
@@ -169,7 +170,7 @@ pub async fn kb_show(
     let article = sqlx::query_as::<_, KbDetail>(
         "UPDATE kb_articles SET views = views + 1
          WHERE id = $1 AND is_published = TRUE
-         RETURNING id, title, category, excerpt, body, author, created_at, views, helpful_yes, helpful_no, updated_at",
+         RETURNING id, title, category, excerpt, body, body_format, author, created_at, views, helpful_yes, helpful_no, updated_at",
     )
     .bind(id)
     .fetch_optional(&state.db)
@@ -258,7 +259,7 @@ pub async fn submit_ticket(
             u.full_name.clone(),
             u.email.to_lowercase(),
             Some(u.id),
-            "umum",
+            if u.role == "dosen" { "dosen" } else { "umum" },
         ),
         None => {
             let n = payload.requester_name.as_deref().map(str::trim).unwrap_or("");

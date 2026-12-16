@@ -59,6 +59,21 @@ services:
       start_period: 20s
     logging: *logging
 
+  # Blog images. Private network only; the API serves them at /api/media/.
+  # Data lives in the folder media/ next to the helpdesk code.
+  helpdesk-minio:
+    image: cgr.dev/chainguard/minio@sha256:28f164c066f5ed71e8735361910308da83c38782dd239e9a1218f515063a4f9c
+    restart: unless-stopped
+    user: "0:0"
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: helpdesk
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-${POSTGRES_PASSWORD}}
+    volumes:
+      - ../media:/data
+    networks: [helpdesk]
+    logging: *logging
+
   # Rust API. Runs the database migrations itself on every start and, on an
   # empty database, creates the first Superadmin (password printed in the log).
   helpdesk-api:
@@ -73,6 +88,9 @@ services:
       DATABASE_URL: postgres://helpdesk_user:${POSTGRES_PASSWORD}@helpdesk-db:5432/helpdesk_upitra
       BIND_ADDR: 0.0.0.0:8080
       UPLOAD_DIR: /app/uploads
+      MINIO_ENDPOINT: http://helpdesk-minio:9000
+      MINIO_ACCESS_KEY: helpdesk
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-${POSTGRES_PASSWORD}}
       CAMPUS_EMAIL_DOMAINS: ${CAMPUS_EMAIL_DOMAINS:-upitra.ac.id,student.upitra.ac.id}
       FRONTEND_URL: https://${HELPDESK_DOMAIN:-panix.upitra.ac.id}
       M365_TENANT_ID: ${M365_TENANT_ID:-}

@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { apiFetch, HomeData, KbArticle, uploadByToken } from '../api/client'
 import Announcements from '../components/Announcements'
 import AttachmentInput from '../components/AttachmentInput'
@@ -18,7 +18,8 @@ export default function SubmitPage() {
   const [formAt] = useState(() => Math.floor(Date.now() / 1000))
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [categoryId, setCategoryId] = useState('')
+  const [searchParams] = useSearchParams()
+  const [categoryId, setCategoryId] = useState(() => searchParams.get('kategori') ?? '')
   const [ticketType, setTicketType] = useState('incident')
   const [urgency, setUrgency] = useState('medium')
   const [assetId, setAssetId] = useState('')

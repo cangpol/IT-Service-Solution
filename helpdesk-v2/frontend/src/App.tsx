@@ -39,6 +39,12 @@ function RequireAuth({ children }: { children: JSX.Element }) {
   return children
 }
 
+/** Teknisi, Admin, Superadmin. Dosen/Tendik diarahkan ke halaman permintaannya. */
+function RequireStaff({ children }: { children: JSX.Element }) {
+  const { user, isStaff } = useAuth()
+  return <RequireAuth>{user && !isStaff ? <Navigate to="/laptop" replace /> : children}</RequireAuth>
+}
+
 /** Hanya Admin/Superadmin, atau khusus Superadmin. */
 function RequireRole({ allow, children }: { allow: 'admin' | 'superadmin'; children: JSX.Element }) {
   const { user, isLoading, isAdmin, isSuperadmin } = useAuth()
@@ -58,12 +64,12 @@ export default function App() {
           <Route path="/blog" element={<KbPage />} />
           <Route path="/kb" element={<Navigate to="/blog" replace />} />
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/dashboard" element={<RequireAuth><DashboardPage /></RequireAuth>} />
-          <Route path="/tickets" element={<RequireAuth><TicketsPage /></RequireAuth>} />
-          <Route path="/tickets/:number" element={<RequireAuth><TicketDetailPage /></RequireAuth>} />
-          <Route path="/problems" element={<RequireAuth><ProblemsPage /></RequireAuth>} />
-          <Route path="/changes" element={<RequireAuth><ChangesPage /></RequireAuth>} />
-          <Route path="/reports" element={<RequireAuth><ReportsPage /></RequireAuth>} />
+          <Route path="/dashboard" element={<RequireStaff><DashboardPage /></RequireStaff>} />
+          <Route path="/tickets" element={<RequireStaff><TicketsPage /></RequireStaff>} />
+          <Route path="/tickets/:number" element={<RequireStaff><TicketDetailPage /></RequireStaff>} />
+          <Route path="/problems" element={<RequireStaff><ProblemsPage /></RequireStaff>} />
+          <Route path="/changes" element={<RequireStaff><ChangesPage /></RequireStaff>} />
+          <Route path="/reports" element={<RequireStaff><ReportsPage /></RequireStaff>} />
           <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
           <Route path="/admin/catalog" element={<RequireRole allow="admin"><AdminCatalogPage /></RequireRole>} />
           <Route path="/admin/kb" element={<RequireRole allow="admin"><AdminKbPage /></RequireRole>} />

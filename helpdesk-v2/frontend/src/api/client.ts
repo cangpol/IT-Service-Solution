@@ -1,9 +1,11 @@
-export type Role = 'superadmin' | 'admin' | 'technician'
+export type Role = 'superadmin' | 'admin' | 'technician' | 'dosen' | 'tendik'
 
 export const ROLE_LABELS: Record<Role, string> = {
   superadmin: 'Superadmin',
   admin: 'Admin',
   technician: 'Teknisi',
+  dosen: 'Dosen',
+  tendik: 'Tendik',
 }
 
 export interface User {
@@ -35,6 +37,7 @@ export interface KbArticle {
   author?: string | null
   created_at: string
   body?: string
+  body_format?: 'text' | 'html'
   views: number
   helpful_yes: number
   helpful_no: number

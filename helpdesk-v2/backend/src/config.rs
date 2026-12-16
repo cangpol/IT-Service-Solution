@@ -17,6 +17,10 @@ pub struct AppConfig {
     pub m365_client_id: Option<String>,
     pub m365_client_secret: Option<String>,
     pub m365_redirect_uri: String,
+    pub minio_endpoint: Option<String>,
+    pub minio_access_key: Option<String>,
+    pub minio_secret_key: Option<String>,
+    pub minio_bucket: String,
 }
 
 impl AppConfig {
@@ -57,6 +61,10 @@ impl AppConfig {
             m365_client_secret: env::var("M365_CLIENT_SECRET").ok().filter(|s| !s.is_empty()),
             m365_redirect_uri: env::var("M365_REDIRECT_URI")
                 .unwrap_or_else(|_| "http://localhost:5173/api/auth/sso/office365/callback".to_string()),
+            minio_endpoint: env::var("MINIO_ENDPOINT").ok().filter(|s| !s.is_empty()),
+            minio_access_key: env::var("MINIO_ACCESS_KEY").ok().filter(|s| !s.is_empty()),
+            minio_secret_key: env::var("MINIO_SECRET_KEY").ok().filter(|s| !s.is_empty()),
+            minio_bucket: env::var("MINIO_BUCKET").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "helpdesk-media".to_string()),
         }
     }
 }

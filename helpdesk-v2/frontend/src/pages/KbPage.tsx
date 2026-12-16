@@ -10,7 +10,7 @@ const byline = (a: KbArticle) => `${a.author || 'Biro Teknologi Informasi'} · $
 export default function KbPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const selectedId = searchParams.get('id')
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(() => searchParams.get('q') ?? '')
   const [category, setCategory] = useState('')
   const [voted, setVoted] = useState(false)
 
@@ -38,7 +38,12 @@ export default function KbPage() {
         <span className="badge" style={{ marginTop: 16 }}>{detail.category}</span>
         <h1>{detail.title}</h1>
         <p className="small muted">{byline(detail)} · {detail.views} kali dibaca</p>
-        <div className="post-body">{detail.body}</div>
+        {detail.body_format === 'html' ? (
+          // Aman: HTML disanitasi server (ammonia) saat artikel disimpan.
+          <div className="post-body html" dangerouslySetInnerHTML={{ __html: detail.body ?? '' }} />
+        ) : (
+          <div className="post-body">{detail.body}</div>
+        )}
         <hr style={{ margin: '20px 0' }} />
         <div className="row between">
           <span className="small muted">Apakah artikel ini membantu? ({detail.helpful_yes} terbantu)</span>

@@ -27,8 +27,9 @@ pub struct AuthUser {
     pub force_password_reset: bool,
 }
 
-/// Peran akun (urut dari terendah). Pelapor tidak punya akun.
-pub const ROLES: [&str; 3] = ["technician", "admin", "superadmin"];
+/// Peran akun (urut dari terendah). Dosen dan Tendik bukan pengelola: hanya mengajukan laptop.
+/// Endpoint pengelola wajib memanggil `require_staff`/`require_admin`; lolos login saja tidak cukup.
+pub const ROLES: [&str; 5] = ["dosen", "tendik", "technician", "admin", "superadmin"];
 /// Peran yang hanya boleh diberikan/dikelola oleh Superadmin.
 pub const ELEVATED_ROLES: [&str; 2] = ["admin", "superadmin"];
 

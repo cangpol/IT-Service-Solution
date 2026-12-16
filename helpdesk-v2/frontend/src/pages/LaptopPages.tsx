@@ -1,5 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, Navigate, useParams } from 'react-router-dom'
+import { Laptop } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   apiFetch,
@@ -75,26 +77,58 @@ function LetterButtons({ href }: { href: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// Pemohon (tanpa login)
+// Pemohon (akun Dosen/Tendik)
 // ---------------------------------------------------------------------------
 
-const EMPTY_FORM = { full_name: '', email: '', staff_type: 'dosen', identifier: '', department: '', usage_type: '', reason: '', current_device: '', needed_by: '', website: '', privacy_consent: false }
-
+/** Form permintaan laptop: hanya untuk akun Dosen dan Tendik. Backend memeriksa ulang perannya. */
 export function LaptopFormPage() {
+  const { user, isLoading, isStaff, isAdmin } = useAuth()
+  if (isLoading) return <p className="muted">Memeriksa sesi...</p>
+  if (!user || isStaff) {
+    return (
+      <div className="card gate">
+        <span className="gate-icon"><Laptop size={30} aria-hidden /></span>
+        <h1>Permintaan Laptop</h1>
+        {user ? (
+          <>
+            <p>Form ini khusus akun Dosen dan Tendik. Anda masuk sebagai tim IT.</p>
+            {isAdmin && <Link to="/admin/laptop" className="btn block">Kelola permintaan laptop</Link>}
+          </>
+        ) : (
+          <>
+            <p>Layanan ini khusus Dosen dan Tenaga Kependidikan yang memiliki akun. Masuk untuk mengajukan dan memantau permintaan Anda.</p>
+            <Link to="/login" className="btn block">Masuk</Link>
+            <p>Belum punya akun? Hubungi Biro Teknologi Informasi.</p>
+            <p className="gate-note">Punya kode lacak dari permintaan lama? <Link to="/laptop/lacak">Pantau di sini</Link></p>
+          </>
+        )}
+      </div>
+    )
+  }
+  if (user.force_password_reset) return <Navigate to="/account" replace />
+  return <RequesterLaptopPage />
+}
+
+function RequesterLaptopPage() {
+  const { user } = useAuth()
+  const qc = useQueryClient()
   const { data: meta } = useMeta()
-  const [form, setForm] = useState(EMPTY_FORM)
-  const [created, setCreated] = useState<{ request_number: string; token: string } | null>(null)
+  const { data: mine } = useQuery<LaptopRequest[]>({ queryKey: ['laptop-mine', user?.id], queryFn: () => apiFetch('/api/laptop/mine') })
+  const empty = { identifier: user?.identifier ?? '', department: user?.department ?? '', usage_type: '', reason: '', current_device: '', needed_by: '', privacy_consent: false }
+  const [form, setForm] = useState(empty)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value })
   const today = new Date().toISOString().slice(0, 10)
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
+  const run = async (path: string, body: unknown, done: (res: { request_number?: string }) => void) => {
     setError('')
+    setNotice('')
     setBusy(true)
     try {
-      setCreated(await apiFetch('/api/laptop', { method: 'POST', body: JSON.stringify(form) }))
+      done(await apiFetch(path, { method: 'POST', body: JSON.stringify(body) }))
+      await qc.invalidateQueries({ queryKey: ['laptop-mine'] })
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -102,62 +136,73 @@ export function LaptopFormPage() {
     }
   }
 
-  if (created) {
-    return (
-      <div className="narrow card">
-        <h1>Permintaan diterima</h1>
-        <div className="alert success" role="status">
-          <div>Nomor permintaan: <b className="mono">{created.request_number}</b></div>
-          <div>Kode lacak (rahasia): <b className="mono">{created.token}</b></div>
-        </div>
-        <p className="small muted">Simpan kode ini sekarang. Kode diperlukan untuk melihat keputusan dan mengunduh surat rekomendasi.</p>
-        <Link to="/laptop/lacak" className="btn">Pantau Permintaan</Link>
-      </div>
-    )
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    run('/api/laptop', form, (res) => {
+      setForm(empty)
+      setNotice(`Permintaan ${res.request_number} terkirim. Statusnya tampil di daftar "Permintaan saya".`)
+    })
+  }
+
+  const cancel = (r: LaptopRequest) => {
+    if (window.confirm(`Batalkan permintaan ${r.request_number}?`)) run(`/api/laptop/${r.id}/cancel`, {}, () => setNotice(`Permintaan ${r.request_number} dibatalkan.`))
   }
 
   return (
-    <div className="narrow">
-      <p className="row between"><span className="muted">Sudah pernah mengajukan?</span><Link to="/laptop/lacak">Pantau permintaan</Link></p>
-      <div className="card">
-        <h1>Ajukan Permintaan Laptop</h1>
-        <p className="muted">Untuk Dosen dan Tenaga Kependidikan. Admin Biro TI menilai keperluan Anda, menetapkan spesifikasi, lalu menyetujui atau menolak.</p>
-        {error && <div className="alert error" role="alert">{error}</div>}
-        <form onSubmit={submit}>
-          <div className="grid g2">
-            <div className="field"><label htmlFor="full_name">Nama lengkap *</label>
-              <input id="full_name" type="text" required minLength={3} maxLength={120} value={form.full_name} onChange={set('full_name')} /></div>
-            <div className="field"><label htmlFor="email">Email kampus *</label>
-              <input id="email" type="email" required maxLength={190} value={form.email} onChange={set('email')} /></div>
-          </div>
-          <div className="grid g2">
-            <div className="field"><label htmlFor="staff_type">Status kepegawaian *</label>
-              <select id="staff_type" value={form.staff_type} onChange={set('staff_type')}>
-                {meta?.staff_types.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+    <div>
+      <h1>Permintaan Laptop</h1>
+      {notice && <div className="alert success" role="status">{notice}</div>}
+      {error && <div className="alert error" role="alert">{error}</div>}
+      <div className="split">
+        <div className="card">
+          <h2>Ajukan permintaan</h2>
+          <p className="muted">Diajukan sebagai <b>{user?.full_name}</b> ({user?.email}), {labelOf(meta?.staff_types, user?.role ?? '')}.</p>
+          <form onSubmit={submit}>
+            <div className="grid g2">
+              <div className="field"><label htmlFor="department">Unit kerja / Prodi *</label>
+                <input id="department" type="text" required maxLength={120} value={form.department} onChange={set('department')} placeholder="Contoh: Prodi Informatika" /></div>
+              <div className="field"><label htmlFor="identifier">NIP / NIDN</label>
+                <input id="identifier" type="text" maxLength={40} value={form.identifier} onChange={set('identifier')} /></div>
+            </div>
+            <div className="field"><label htmlFor="usage_type">Kebutuhan utama *</label>
+              <select id="usage_type" required value={form.usage_type} onChange={set('usage_type')}>
+                <option value="">Pilih kebutuhan...</option>
+                {meta?.usage_types.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
               </select></div>
-            <div className="field"><label htmlFor="identifier">NIP / NIDN</label>
-              <input id="identifier" type="text" maxLength={40} value={form.identifier} onChange={set('identifier')} /></div>
-          </div>
-          <div className="field"><label htmlFor="department">Unit kerja / Prodi *</label>
-            <input id="department" type="text" required maxLength={120} value={form.department} onChange={set('department')} placeholder="Contoh: Prodi Informatika / Bagian Keuangan" /></div>
-          <div className="field"><label htmlFor="usage_type">Kebutuhan utama *</label>
-            <select id="usage_type" required value={form.usage_type} onChange={set('usage_type')}>
-              <option value="">Pilih kebutuhan...</option>
-              {meta?.usage_types.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-            </select></div>
-          <div className="field"><label htmlFor="reason">Keperluan / alasan *</label>
-            <textarea id="reason" required minLength={30} maxLength={3000} rows={6} value={form.reason} onChange={set('reason')} />
-            <div className="small muted">Jelaskan pekerjaan, aplikasi yang dipakai, dan kendala perangkat saat ini. Minimal 30 karakter ({form.reason.trim().length}/30).</div></div>
-          <div className="field"><label htmlFor="current_device">Perangkat yang dipakai sekarang</label>
-            <input id="current_device" type="text" maxLength={255} value={form.current_device} onChange={set('current_device')} /></div>
-          <div className="field"><label htmlFor="needed_by">Dibutuhkan paling lambat</label>
-            <input id="needed_by" type="date" min={today} value={form.needed_by} onChange={set('needed_by')} /></div>
-          <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={form.website} onChange={set('website')} style={{ position: 'absolute', left: -9999 }} />
-          <div className="field">
-            <label className="small"><input type="checkbox" required checked={form.privacy_consent} onChange={(e) => setForm({ ...form, privacy_consent: e.target.checked })} /> Saya menyetujui data pribadi saya diproses untuk permintaan ini sesuai UU Pelindungan Data Pribadi.</label>
-          </div>
-          <button className="btn" disabled={busy}>{busy ? 'Mengirim...' : 'Kirim Permintaan'}</button>
-        </form>
+            <div className="field"><label htmlFor="reason">Keperluan / alasan *</label>
+              <textarea id="reason" required minLength={30} maxLength={3000} rows={6} value={form.reason} onChange={set('reason')} />
+              <div className="small muted">Jelaskan pekerjaan, aplikasi yang dipakai, dan kendala perangkat saat ini. Minimal 30 karakter ({form.reason.trim().length}/30).</div></div>
+            <div className="field"><label htmlFor="current_device">Perangkat yang dipakai sekarang</label>
+              <input id="current_device" type="text" maxLength={255} value={form.current_device} onChange={set('current_device')} /></div>
+            <div className="field"><label htmlFor="needed_by">Dibutuhkan paling lambat</label>
+              <input id="needed_by" type="date" min={today} value={form.needed_by} onChange={set('needed_by')} /></div>
+            <div className="field">
+              <label className="small"><input type="checkbox" required checked={form.privacy_consent} onChange={(e) => setForm({ ...form, privacy_consent: e.target.checked })} /> Saya menyetujui data pribadi saya diproses untuk permintaan ini sesuai UU Pelindungan Data Pribadi.</label>
+            </div>
+            <button className="btn" disabled={busy}>{busy ? 'Mengirim...' : 'Kirim Permintaan'}</button>
+          </form>
+        </div>
+        <section aria-labelledby="mine-title">
+          <h2 id="mine-title" style={{ marginTop: 0 }}>Permintaan saya</h2>
+          {mine?.length === 0 && <div className="card muted">Belum ada permintaan.</div>}
+          {mine?.map((r) => (
+            <div key={r.id} className="card">
+              <div className="row between"><span className="mono small">{r.request_number}</span><StatusBadge status={r.status} /></div>
+              <p style={{ margin: '8px 0 0' }}><b>{labelOf(meta?.usage_types, r.usage_type)}</b></p>
+              <p className="small muted" style={{ margin: '2px 0 0' }}>Diajukan {fmtDate(r.created_at)}</p>
+              {r.admin_note && <p className="small pre"><b>{r.status === 'rejected' ? 'Alasan penolakan' : 'Catatan Biro TI'}:</b> {r.admin_note}</p>}
+              {r.status === 'approved' && (
+                <>
+                  <p className="small">Nomor surat <b>{r.letter_number}</b></p>
+                  <LetterButtons href={`/api/laptop/${r.id}/letter`} />
+                </>
+              )}
+              {(r.status === 'submitted' || r.status === 'verified') && (
+                <p style={{ margin: '12px 0 0' }}><button className="btn sm ghost" disabled={busy} onClick={() => cancel(r)}>Batalkan</button></p>
+              )}
+            </div>
+          ))}
+        </section>
       </div>
     </div>
   )
@@ -183,7 +228,7 @@ export function LaptopTrackPage() {
 
   return (
     <div className="narrow">
-      <p><Link to="/laptop">&larr; Ajukan permintaan</Link></p>
+      <p><Link to="/laptop">&larr; Permintaan laptop</Link></p>
       {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
       {!r ? (
         <>

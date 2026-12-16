@@ -11,3 +11,6 @@
 
 # Backup berisi data pribadi: jangan pernah di-commit
 /backups/
+
+# Gambar blog (data MinIO)
+/media/
