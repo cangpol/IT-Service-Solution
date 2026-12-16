@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { AlarmClock, ArrowRight, CheckCircle2, Inbox, LucideIcon, Plus, Wrench } from 'lucide-react'
 import { apiFetch, CountRow, fmtDate, KpiReport, STATUS_LABELS, TicketList } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 
@@ -29,11 +30,11 @@ export default function DashboardPage() {
   const { data: laptop } = useQuery({ ...get<{ counts: Record<string, number> }>('admin-laptop', '/api/admin/laptop?status=open'), enabled: isAdmin })
 
   const count = (s: string) => list?.counts[s] ?? 0
-  const tiles: Array<[string, number, string, string]> = [
-    ['Tiket baru', count('open'), '/tickets?status=open', 'info'],
-    ['Sedang ditangani', count('in_progress') + count('pending'), '/tickets?status=in_progress', 'warn'],
-    ['Lewat tenggat SLA', kpi?.active_breached ?? 0, '/tickets?sla=breached', 'bad'],
-    ['Diperbaiki / selesai', count('resolved') + count('closed'), '/tickets?status=resolved', 'good'],
+  const tiles: Array<[string, number, string, string, LucideIcon]> = [
+    ['Tiket baru', count('open'), '/tickets?status=open', 'info', Inbox],
+    ['Sedang ditangani', count('in_progress') + count('pending'), '/tickets?status=in_progress', 'warn', Wrench],
+    ['Lewat tenggat SLA', kpi?.active_breached ?? 0, '/tickets?sla=breached', 'bad', AlarmClock],
+    ['Diperbaiki / selesai', count('resolved') + count('closed'), '/tickets?status=resolved', 'good', CheckCircle2],
   ]
   const todo: Array<[string, number, string]> = [
     ...(isAdmin
@@ -48,26 +49,32 @@ export default function DashboardPage() {
 
   return (
     <div>
-      <div className="hero">
+      <div className="dash-hero">
         <div>
+          <span>{new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
           <h1>Halo, {user?.full_name}</h1>
-          <p>Ringkasan layanan IT kampus. SLA penyelesaian 30 hari: <b>{kpi?.sla_resolution == null ? '-' : `${kpi.sla_resolution}%`}</b> · Kepuasan: <b>{kpi?.csat_avg == null ? '-' : `${kpi.csat_avg}/5`}</b></p>
+          <p>Berikut ringkasan layanan IT kampus hari ini.</p>
+          <Link to="/submit" className="btn"><Plus size={18} aria-hidden />Tiket baru</Link>
         </div>
-        <Link to="/submit" className="btn">Tiket Baru</Link>
+        <dl>
+          <div><dt>SLA penyelesaian (30 hari)</dt><dd>{kpi?.sla_resolution == null ? '-' : `${kpi.sla_resolution}%`}</dd></div>
+          <div><dt>Kepuasan pelapor</dt><dd>{kpi?.csat_avg == null ? '-' : `${kpi.csat_avg}/5`}</dd></div>
+        </dl>
       </div>
 
       <div className="tiles">
-        {tiles.map(([label, value, to, tone]) => (
+        {tiles.map(([label, value, to, tone, Icon]) => (
           <Link key={label} to={to} className={`tile ${tone}`}>
-            <span>{label}</span>
+            <i><Icon size={22} aria-hidden /></i>
             <b>{value}</b>
+            <span>{label}</span>
           </Link>
         ))}
       </div>
 
       <div className="split">
         <section className="card">
-          <h2>Tiket terbaru</h2>
+          <div className="row between"><h2>Tiket terbaru</h2><Link to="/tickets" className="btn sm ghost">Semua tiket<ArrowRight size={16} aria-hidden /></Link></div>
           <table>
             <tbody>
               {list?.rows.length === 0 && <tr><td className="muted">Belum ada tiket.</td></tr>}

@@ -57,13 +57,13 @@ export default function App() {
   return (
     <AuthProvider>
       <Routes>
+        <Route path="/login" element={<LoginPage />} />
         <Route element={<Layout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/submit" element={<SubmitPage />} />
           <Route path="/track" element={<TrackPage />} />
           <Route path="/blog" element={<KbPage />} />
           <Route path="/kb" element={<Navigate to="/blog" replace />} />
-          <Route path="/login" element={<LoginPage />} />
           <Route path="/dashboard" element={<RequireStaff><DashboardPage /></RequireStaff>} />
           <Route path="/tickets" element={<RequireStaff><TicketsPage /></RequireStaff>} />
           <Route path="/tickets/:number" element={<RequireStaff><TicketDetailPage /></RequireStaff>} />

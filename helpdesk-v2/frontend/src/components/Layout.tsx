@@ -1,8 +1,8 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   BookOpen, Bug, GitPullRequestArrow, ChartColumn, FilePenLine, Laptop, LayoutDashboard, LogOut, LucideIcon,
-  MonitorCog, PenTool, ShieldCheck, SlidersHorizontal, Tags, Ticket, Users,
+  Menu, MonitorCog, PenTool, Send, X, ShieldCheck, SlidersHorizontal, Tags, Ticket, Users,
 } from 'lucide-react'
 import { ROLE_LABELS } from '../api/client'
 import { useAuth } from '../context/AuthContext'
@@ -24,6 +24,10 @@ export default function Layout() {
   const { user, isStaff, isAdmin, isSuperadmin, logout } = useAuth()
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  const [menuOpen, setMenuOpen] = useState(false)
+  useEffect(() => setMenuOpen(false), [pathname])
+  // Permintaan laptop hanya ditampilkan kepada akun Dosen dan Tendik.
+  const showLaptop = !!user && !isStaff
 
   // Judul tab mengikuti judul halaman (WCAG 2.4.2).
   useEffect(() => {
@@ -45,17 +49,17 @@ export default function Layout() {
         <a href="#konten" className="skip">Lompat ke konten</a>
         <div className="topstrip">
           <div className="wrap">
-            <span><b>Universitas Pignatelli Triputra</b> · Biro Teknologi Informasi</span>
-            <span>IT Helpdesk</span>
+            <span><ShieldCheck size={14} aria-hidden />Layanan resmi Biro Teknologi Informasi</span>
+            <span>Universitas Pignatelli Triputra</span>
           </div>
         </div>
         <header className="header">
           <div className="wrap">
             <Brand />
             <nav className="nav" aria-label="Navigasi utama">
-              <NavLink to="/submit">Buat Tiket</NavLink>
+              <NavLink to="/" end>Beranda</NavLink>
               <NavLink to="/track">Lacak Tiket</NavLink>
-              <NavLink to="/laptop">Permintaan Laptop</NavLink>
+              {showLaptop && <NavLink to="/laptop">Permintaan Laptop</NavLink>}
               <NavLink to="/blog">Blog Teknis</NavLink>
               {user ? (
                 <>
@@ -63,8 +67,9 @@ export default function Layout() {
                   <button className="btn sm ghost" onClick={handleLogout}><LogOut size={16} aria-hidden />Keluar</button>
                 </>
               ) : (
-                <NavLink to="/login" className="btn sm">Masuk</NavLink>
+                <NavLink to="/login" className="btn sm ghost">Masuk</NavLink>
               )}
+              <Link to="/submit" className="btn sm"><Send size={16} aria-hidden />Buat Tiket</Link>
             </nav>
           </div>
         </header>
@@ -77,17 +82,20 @@ export default function Layout() {
           <div className="wrap">
             <div className="footer-grid">
               <div>
-                <b>IT Helpdesk UPITRA</b>
-                <p>Layanan bantuan teknologi informasi Universitas Pignatelli Triputra, dikelola oleh Biro Teknologi Informasi.</p>
+                <Link to="/" className="footer-brand">
+                  <span><img src="/logo.png" alt="" width="40" height="40" /></span>
+                  <div>IT Helpdesk<small>Universitas Pignatelli Triputra</small></div>
+                </Link>
+                <p>Layanan bantuan teknologi informasi bagi sivitas akademika UPITRA, dikelola oleh Biro Teknologi Informasi.</p>
               </div>
               <nav aria-label="Layanan">
                 <b>Layanan</b>
                 <Link to="/submit">Buat tiket</Link>
                 <Link to="/track">Lacak tiket</Link>
-                <Link to="/laptop">Permintaan laptop</Link>
+                {showLaptop && <Link to="/laptop">Permintaan laptop</Link>}
               </nav>
-              <nav aria-label="Bantuan">
-                <b>Bantuan</b>
+              <nav aria-label="Informasi">
+                <b>Informasi</b>
                 <Link to="/blog">Blog teknis</Link>
                 <Link to={user ? '/account' : '/login'}>{user ? 'Akun saya' : 'Masuk'}</Link>
               </nav>
@@ -131,8 +139,13 @@ export default function Layout() {
   return (
     <div className="shell">
       <a href="#konten" className="skip">Lompat ke konten</a>
-      <aside className="sidebar">
-        <Brand />
+      <aside className={`sidebar${menuOpen ? ' open' : ''}`}>
+        <div className="sidetop">
+          <Brand />
+          <button type="button" className="sidetoggle" aria-expanded={menuOpen} aria-label={menuOpen ? 'Tutup menu' : 'Buka menu'} onClick={() => setMenuOpen(!menuOpen)}>
+            {menuOpen ? <X size={22} aria-hidden /> : <Menu size={22} aria-hidden />}
+          </button>
+        </div>
         <nav aria-label="Navigasi pengelola">
           {groups.map(([title, links]) => (
             <div key={title} className="sidegroup">
