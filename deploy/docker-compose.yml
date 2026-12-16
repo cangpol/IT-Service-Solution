@@ -1,0 +1,111 @@
+# ==============================================================================
+# UPITRA VPS: IT Helpdesk stack, Compose project "upitra-helpdesk".
+#
+# Caddy (HTTPS) runs in the shared stack from cangpol/Website-Baru
+# (/opt/upitra/Website-Baru/deploy/infra.yml), which must be up first: it creates
+# the network upitra_web. Caddy sends HELPDESK_DOMAIN/api/* to helpdesk-api:8080
+# and everything else to helpdesk-web:80.
+#
+# The helpdesk brings its own PostgreSQL on a private network, so its data stays
+# separate from the website and PMB. Nothing is published on the host.
+#
+# On the VPS, from /opt/upitra/IT-Service-Solution/deploy:
+#   cp .env.example .env && chmod 600 .env && nano .env    # once
+#   ./update.sh                                            # pull, build, restart
+#
+# Stopping or rebuilding this stack does not touch Caddy or the other sites.
+# NEVER run "docker compose down -v": it deletes the database and attachments.
+# (helpdesk-v2/docker-compose.yml is the stand-alone setup; it is not used here.)
+# ==============================================================================
+
+name: upitra-helpdesk
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+networks:
+  web:
+    external: true
+    name: upitra_web
+  # PostgreSQL only: no internet, no host access, not reachable from other stacks.
+  helpdesk:
+    internal: true
+
+volumes:
+  pgdata:
+  uploads:
+
+services:
+  helpdesk-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    shm_size: 128mb
+    environment:
+      POSTGRES_DB: helpdesk_upitra
+      POSTGRES_USER: helpdesk_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      TZ: Asia/Jakarta
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [helpdesk]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U helpdesk_user -d helpdesk_upitra"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    logging: *logging
+
+  # Rust API. Runs the database migrations itself on every start and, on an
+  # empty database, creates the first Superadmin (password printed in the log).
+  helpdesk-api:
+    build:
+      context: ../helpdesk-v2/backend
+    image: upitra/helpdesk-api:latest
+    restart: unless-stopped
+    depends_on:
+      helpdesk-db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://helpdesk_user:${POSTGRES_PASSWORD}@helpdesk-db:5432/helpdesk_upitra
+      BIND_ADDR: 0.0.0.0:8080
+      UPLOAD_DIR: /app/uploads
+      CAMPUS_EMAIL_DOMAINS: ${CAMPUS_EMAIL_DOMAINS:-upitra.ac.id,student.upitra.ac.id}
+      FRONTEND_URL: https://${HELPDESK_DOMAIN:-panix.upitra.ac.id}
+      M365_TENANT_ID: ${M365_TENANT_ID:-}
+      M365_CLIENT_ID: ${M365_CLIENT_ID:-}
+      M365_CLIENT_SECRET: ${M365_CLIENT_SECRET:-}
+      M365_REDIRECT_URI: https://${HELPDESK_DOMAIN:-panix.upitra.ac.id}/api/auth/sso/office365/callback
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-IT Helpdesk UPITRA <helpdesk@upitra.ac.id>}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@upitra.ac.id}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      TZ: Asia/Jakarta
+      RUST_LOG: info
+    volumes:
+      - uploads:/app/uploads
+    # web: Caddy + internet (Microsoft login, SMTP). helpdesk: the database.
+    networks: [web, helpdesk]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: *logging
+
+  # React app, built inside Docker (no Node needed on the VPS), served by nginx.
+  helpdesk-web:
+    build:
+      context: ../helpdesk-v2/frontend
+      dockerfile: ../../deploy/web.Dockerfile
+    image: upitra/helpdesk-web:latest
+    restart: unless-stopped
+    networks: [web]
+    logging: *logging
