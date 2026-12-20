@@ -208,7 +208,7 @@ export default function SubmitPage() {
           <div className="field">
             <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontWeight: 400 }}>
               <input type="checkbox" checked={privacyConsent} onChange={(e) => setPrivacyConsent(e.target.checked)} required style={{ width: 'auto', marginTop: 3 }} />
-              <span>Saya menyetujui data pribadi saya diproses oleh Biro IT UPITRA untuk penanganan tiket sesuai ketentuan UU Pelindungan Data Pribadi.</span>
+              <span>Saya menyetujui data pribadi saya diproses oleh Biro IT UPITRA untuk penanganan tiket sesuai ketentuan UU Pelindungan Data Pribadi. Alamat IP dan jenis perangkat ikut dicatat untuk mencegah penyalahgunaan.</span>
             </label>
           </div>
           <button className="btn" disabled={submitting}>{submitting ? 'Mengirim...' : 'Kirim Tiket'}</button>

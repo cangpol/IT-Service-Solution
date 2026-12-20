@@ -1,3 +1,4 @@
+import { successDialog } from '../dialog'
 export type Role = 'superadmin' | 'admin' | 'technician' | 'dosen' | 'tendik' | 'user'
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -66,6 +67,8 @@ export interface HomeData {
 }
 
 export interface Ticket {
+  submit_ip?: string | null
+  device_name?: string | null
   id: number
   ticket_number: string
   title: string
@@ -96,6 +99,7 @@ export interface Ticket {
 }
 
 export interface TicketBundle {
+  source?: { ip: string | null; device_name: string | null; device_id: string | null } | null
   ticket: Ticket
   messages: Array<{
     id: number
@@ -270,6 +274,29 @@ export function uploadByToken(ticketNumber: string, token: string, files: File[]
   return apiUpload('/api/track/attachments', form)
 }
 
+// Bukan tambah/ubah/hapus data: login, pencarian tiket, kirim ulang kode, voting, gambar editor, awal MFA.
+const SILENT = /^\/api\/(auth\/|track$|track\/resend|laptop\/track$|laptop\/resend|kb\/\d+\/vote|admin\/media|account\/mfa\/setup)/
+
+/** Pesan pop-up setelah data berhasil ditambah, diubah, atau dihapus; null = tanpa pop-up. */
+export function successMessage(path: string, method: string, body?: unknown): string | null {
+  if (method === 'GET' || SILENT.test(path)) return null
+  if (method === 'DELETE') return 'Data berhasil dihapus.'
+  if (/\/cancel$/.test(path)) return 'Permintaan berhasil dibatalkan.'
+  if (/\/reply$/.test(path)) return 'Balasan berhasil dikirim.'
+  if (/\/forward$/.test(path)) return 'Email berhasil diteruskan.'
+  if (/\/reset$/.test(path)) return 'Password berhasil direset.'
+  if (/attachments$|signature$/.test(path)) return 'File berhasil diunggah.'
+  const edit = method !== 'POST'
+    || (typeof body === 'string' && /"id":\d/.test(body))
+    || /(profile|letter-settings|password|sla|mfa\/(enable|disable)|action|approve|review|spam|close|reopen|problem)$/.test(path)
+  return edit ? 'Perubahan berhasil disimpan.' : 'Data berhasil ditambahkan.'
+}
+
+function notify(path: string, method: string, body?: unknown) {
+  const message = successMessage(path, method, body)
+  if (message) successDialog(message)
+}
+
 /** Unggah multipart (FormData): jangan set Content-Type agar browser mengisi boundary. */
 export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
   const res = await fetch(path, { method: 'POST', credentials: 'include', body: form })
@@ -277,7 +304,19 @@ export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
   if (!res.ok) {
     throw new Error(data.error || `Request gagal (${res.status})`)
   }
+  notify(path, 'POST')
   return data as T
+}
+
+/** ID acak per browser, dipakai server untuk memblokir perangkat pengirim spam. */
+function deviceId(): string {
+  try {
+    const id = localStorage.getItem('helpdesk_device') ?? crypto.randomUUID()
+    localStorage.setItem('helpdesk_device', id)
+    return id
+  } catch {
+    return '' // penyimpanan diblokir atau konteks tidak aman: kirim tanpa ID
+  }
 }
 
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
@@ -285,6 +324,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
+      'X-Device-Id': deviceId(),
       ...(init?.headers ?? {}),
     },
     ...init,
@@ -293,6 +333,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   if (!res.ok) {
     throw new Error(data.error || `Request gagal (${res.status})`)
   }
+  notify(path, init?.method ?? 'GET', init?.body)
   return data as T
 }
 

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { AlarmClock, ArrowRight, CheckCircle2, Inbox, LucideIcon, Plus, Wrench } from 'lucide-react'
 import { apiFetch, CountRow, fmtDate, KpiReport, LAPTOP_STATUS_LABELS, ROLE_LABELS, STATUS_LABELS, TicketList, User } from '../api/client'
 import { useAuth } from '../context/AuthContext'
+import { LicenseRequest, useMyLicenses } from './LicensePages'
 
 const get = <T,>(key: string, path: string) => ({ queryKey: [key, path], queryFn: () => apiFetch<T>(path) })
 
@@ -32,6 +33,7 @@ export default function DashboardPage() {
 
   const { data: mine } = useQuery({ ...get<TicketList>('tickets-mine', '/api/tickets?mine=true'), enabled: isTech })
   const { data: users } = useQuery({ ...get<User[]>('users', '/api/admin/users'), enabled: isSuperadmin })
+  const { data: licenses } = useQuery({ ...get<LicenseRequest[]>('dash', '/api/admin/license'), queryKey: ['admin-license'], enabled: isAdmin })
   const recent = isTech ? mine : list
   const count = (s: string) => list?.counts[s] ?? 0
   const tiles: Array<[string, number, string, string, LucideIcon]> = [
@@ -44,6 +46,7 @@ export default function DashboardPage() {
     ...(isAdmin
       ? ([
           ['Perbaikan menunggu persetujuan Anda', count('review'), '/tickets?status=review'],
+          ['Permintaan lisensi belum diputuskan', licenses?.filter((l) => l.status === 'submitted').length ?? 0, '/admin/license'],
           ['Permintaan laptop belum diputuskan', (laptop?.counts.submitted ?? 0) + (laptop?.counts.verified ?? 0), '/admin/laptop'],
         ] as Array<[string, number, string]>)
       : ([['Perbaikan menunggu persetujuan Admin', count('review'), '/tickets?status=review']] as Array<[string, number, string]>)),
@@ -84,7 +87,7 @@ export default function DashboardPage() {
               {recent?.rows.length === 0 && <tr><td className="muted">Belum ada tiket.</td></tr>}
               {recent?.rows.slice(0, 7).map(({ ticket: t }) => (
                 <tr key={t.id}>
-                  <td><Link to={`/tickets/${t.ticket_number}`}>{t.title}</Link><div className="small muted">{t.requester_name} · {fmtDate(t.created_at)}</div></td>
+                  <td><Link to={`/tickets/${t.ticket_number}`}>{t.title}</Link><div className="small muted">{t.requester_name} · {fmtDate(t.created_at)}</div>{t.submit_ip && <div className="small muted">{t.device_name ?? 'Perangkat tidak tercatat'} · IP {t.submit_ip}</div>}</td>
                   <td><span className={`badge s-${t.status}`}>{STATUS_LABELS[t.status] ?? t.status}</span></td>
                 </tr>
               ))}
@@ -122,6 +125,7 @@ export function RequesterDashboard() {
   const { user, isRequester } = useAuth()
   const { data: tickets } = useQuery(get<MyTicket[]>('my-tickets', '/api/tickets/mine'))
   const { data: laptops } = useQuery({ ...get<MyLaptop[]>('laptop-mine-dash', '/api/laptop/mine'), enabled: isRequester })
+  const { data: license } = useMyLicenses()
   const done = tickets?.filter((t) => ['resolved', 'closed'].includes(t.status)).length ?? 0
   const active = tickets?.filter((t) => !['resolved', 'closed', 'spam'].includes(t.status)).length ?? 0
 
@@ -138,6 +142,7 @@ export function RequesterDashboard() {
       <div className="tiles">
         <div className="tile info"><i><Inbox size={22} aria-hidden /></i><b>{active}</b><span>Tiket aktif</span></div>
         <div className="tile good"><i><CheckCircle2 size={22} aria-hidden /></i><b>{done}</b><span>Tiket selesai</span></div>
+        {license?.eligible && <Link to="/lisensi" className="tile info"><i><Plus size={22} aria-hidden /></i><b>{license.rows.length}</b><span>Permintaan lisensi</span></Link>}
         {isRequester && <Link to="/laptop" className="tile warn"><i><Wrench size={22} aria-hidden /></i><b>{laptops?.length ?? 0}</b><span>Permintaan laptop</span></Link>}
       </div>
 

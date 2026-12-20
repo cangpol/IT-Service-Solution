@@ -447,3 +447,19 @@ main { isolation: isolate; }
 .hbar i { background: var(--brand); border-radius: 999px; }
 .tile.info, .tile.warn, .tile.bad, .tile.good { border-top-color: var(--border); }
 .login-side .brand img { box-sizing: border-box; width: 56px; height: 56px; padding: 6px; border-radius: 16px; background: #fff; box-shadow: var(--shadow); }
+
+/* Pop-up */
+.popup { width: min(92vw, 400px); padding: 28px 24px 22px; border: 0; border-radius: 24px; text-align: center; color: var(--text); background: #fff; box-shadow: 0 30px 80px rgba(6, 23, 46, .3); }
+.popup::backdrop { background: rgba(6, 23, 46, .45); backdrop-filter: blur(3px); }
+.popup[open] { animation: popup-in .18s ease-out; }
+@keyframes popup-in { from { opacity: 0; transform: translateY(10px) scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .popup[open] { animation: none; } }
+.popup-icon { display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 999px; font-size: 30px; font-weight: 700; background: #e3f1fd; color: var(--blue); }
+.popup.success .popup-icon { background: #d1fae5; color: #065f46; }
+.popup.danger .popup-icon { background: #fee2e2; color: #991b1b; }
+.popup h2 { margin: 16px 0 8px; font-size: 20px; }
+.popup p { margin: 0 0 18px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.popup input { width: 100%; box-sizing: border-box; margin-bottom: 18px; }
+.popup-actions { display: flex; gap: 10px; justify-content: center; }
+.popup-actions .btn { flex: 1; justify-content: center; min-height: 44px; }
+.popup .btn.danger { background: #b91c1c; }

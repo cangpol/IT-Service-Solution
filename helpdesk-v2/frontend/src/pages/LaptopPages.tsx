@@ -1,3 +1,4 @@
+import { confirmDialog } from '../dialog'
 import { FormEvent, useEffect, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { Laptop } from 'lucide-react'
@@ -144,8 +145,8 @@ function RequesterLaptopPage() {
     })
   }
 
-  const cancel = (r: LaptopRequest) => {
-    if (window.confirm(`Batalkan permintaan ${r.request_number}?`)) run(`/api/laptop/${r.id}/cancel`, {}, () => setNotice(`Permintaan ${r.request_number} dibatalkan.`))
+  const cancel = async (r: LaptopRequest) => {
+    if (await confirmDialog('Batalkan permintaan?', `Permintaan ${r.request_number} akan dibatalkan.`, 'Ya, batalkan', true)) run(`/api/laptop/${r.id}/cancel`, {}, () => setNotice(`Permintaan ${r.request_number} dibatalkan.`))
   }
 
   return (
@@ -264,7 +265,7 @@ export function LaptopTrackPage() {
           <div className="row">
             <button className="btn sm ghost" onClick={() => setR(null)}>Cari lain</button>
             {(r.status === 'submitted' || r.status === 'verified') && (
-              <button className="btn sm ghost" onClick={() => window.confirm('Batalkan permintaan ini?') && call('/api/laptop/track/cancel', auth, (res) => setR(res.request))}>Batalkan permintaan</button>
+              <button className="btn sm ghost" onClick={async () => (await confirmDialog('Batalkan permintaan?', 'Permintaan ini akan dibatalkan.', 'Ya, batalkan', true)) && call('/api/laptop/track/cancel', auth, (res) => setR(res.request))}>Batalkan permintaan</button>
             )}
           </div>
         </>
@@ -401,8 +402,8 @@ export function AdminLaptopDetailPage() {
   }
 
   const act = async (action: 'save' | 'approve' | 'reject') => {
-    if (action === 'approve' && !window.confirm('Setujui permintaan? Surat rekomendasi bernomor akan diterbitkan dengan tanda tangan Kepala Biro IT dan tidak dapat diubah.')) return
-    if (action === 'reject' && !window.confirm('Tolak permintaan? Pemohon akan diberi tahu. Pastikan alasan penolakan sudah ditulis di kolom catatan.')) return
+    if (action === 'approve' && !(await confirmDialog('Setujui permintaan?', 'Surat rekomendasi bernomor akan diterbitkan dengan tanda tangan Kepala Biro IT dan tidak dapat diubah.', 'Ya, setujui'))) return
+    if (action === 'reject' && !(await confirmDialog('Tolak permintaan?', 'Pemohon akan diberi tahu. Pastikan alasan penolakan sudah ditulis di kolom catatan.', 'Ya, tolak', true))) return
     setBusy(true)
     setMsg(null)
     try {

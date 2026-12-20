@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   BookOpen, Bug, GitPullRequestArrow, ChartColumn, FilePenLine, Laptop, LayoutDashboard, LogOut, LucideIcon,
-  Menu, MonitorCog, PenTool, Send, X, ShieldCheck, SlidersHorizontal, Tags, Ticket, Users,
+  KeyRound, Menu, MonitorCog, PenTool, Send, X, ShieldCheck, SlidersHorizontal, Tags, Ticket, Users,
 } from 'lucide-react'
 import { ROLE_LABELS } from '../api/client'
+import { useMyLicenses } from '../pages/LicensePages'
 import { useAuth } from '../context/AuthContext'
 
 const Brand = () => (
@@ -28,6 +29,7 @@ export default function Layout() {
   useEffect(() => setMenuOpen(false), [pathname])
   // Permintaan laptop hanya ditampilkan kepada akun Dosen dan Tendik.
   const showLaptop = isRequester
+  const showLicense = !!useMyLicenses().data?.eligible && !!user
 
   // Judul tab mengikuti judul halaman (WCAG 2.4.2).
   useEffect(() => {
@@ -60,6 +62,7 @@ export default function Layout() {
               <NavLink to="/" end>Beranda</NavLink>
               <NavLink to="/track">Lacak Tiket</NavLink>
               {showLaptop && <NavLink to="/laptop">Permintaan Laptop</NavLink>}
+              {showLicense && <NavLink to="/lisensi">Lisensi</NavLink>}
               <NavLink to="/blog">Blog Teknis</NavLink>
               {user ? (
                 <>
@@ -94,6 +97,7 @@ export default function Layout() {
                 <Link to="/submit">Buat tiket</Link>
                 <Link to="/track">Lacak tiket</Link>
                 {showLaptop && <Link to="/laptop">Permintaan laptop</Link>}
+                {showLicense && <Link to="/lisensi">Permintaan lisensi</Link>}
               </nav>
               <nav aria-label="Informasi">
                 <b>Informasi</b>
@@ -112,7 +116,7 @@ export default function Layout() {
     ['Operasional', [
       ['/dashboard', 'Dashboard', LayoutDashboard],
       ['/tickets', 'Tiket', Ticket],
-      ...(isAdmin ? [['/admin/laptop', 'Permintaan Laptop', Laptop] as Item] : []),
+      ...(isAdmin ? [['/admin/laptop', 'Permintaan Laptop', Laptop] as Item, ['/admin/license', 'Permintaan Lisensi', KeyRound] as Item] : []),
       ['/problems', 'Problem (RCA)', Bug],
       ['/changes', 'Change Management', GitPullRequestArrow],
       ['/reports', 'Laporan KPI', ChartColumn],

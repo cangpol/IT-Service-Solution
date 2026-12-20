@@ -1,3 +1,4 @@
+import { confirmDelete, confirmDialog } from '../dialog'
 import { FormEvent, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch, fmtDate, Role, ROLE_LABELS, User } from '../api/client'
@@ -73,7 +74,7 @@ export function AdminUsersPage() {
   const PROFILE_FIELDS = [['identifier', 'NIM / NIP', 40], ['department', 'Unit / Prodi', 120], ['phone', 'No. telepon', 30]] as const
 
   const resetPassword = async (u: User) => {
-    if (!window.confirm(`Reset password ${u.email}? Semua sesinya akan diakhiri.`)) return
+    if (!(await confirmDialog('Reset password?', `Password ${u.email} diganti dan semua sesinya diakhiri.`, 'Ya, reset', true))) return
     setError('')
     setNotice('')
     setTempPw(null)
@@ -86,7 +87,7 @@ export function AdminUsersPage() {
   }
 
   const deleteUser = async (u: User) => {
-    if (!window.confirm(`Hapus permanen akun ${u.email}? Tiketnya tetap tersimpan. Tindakan ini tidak dapat dibatalkan.`)) return
+    if (!(await confirmDelete(`Akun ${u.email} akan dihapus permanen`, 'Tiketnya tetap tersimpan. Tindakan ini tidak dapat dibatalkan.'))) return
     setError('')
     setNotice('')
     try {
@@ -211,11 +212,11 @@ export function AdminSecurityPage() {
           {blocklist?.map((b) => (
             <div key={b.id} className="row between small" style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
               <span><b>[{b.type}]</b> {b.value}</span>
-              <button className="btn sm ghost" onClick={async () => { await apiFetch(`/api/admin/blocklist/${b.id}`, { method: 'DELETE' }); await qc.invalidateQueries({ queryKey: ['admin-blocklist'] }) }}>Hapus</button>
+              <button className="btn sm ghost" onClick={async () => { if (!(await confirmDelete(`Blokir ${b.value} akan dihapus`))) return; await apiFetch(`/api/admin/blocklist/${b.id}`, { method: 'DELETE' }); await qc.invalidateQueries({ queryKey: ['admin-blocklist'] }) }}>Hapus</button>
             </div>
           ))}
           <form onSubmit={addBlock} className="row" style={{ marginTop: 12 }}>
-            <select value={rtype} onChange={(e) => setRtype(e.target.value)} style={{ width: 'auto' }}><option value="email">Email</option><option value="ip">IP</option></select>
+            <select value={rtype} onChange={(e) => setRtype(e.target.value)} style={{ width: 'auto' }}><option value="email">Email</option><option value="ip">IP</option><option value="device">ID perangkat</option></select>
             <input type="text" required placeholder="Nilai" value={value} onChange={(e) => setValue(e.target.value)} style={{ flex: 1 }} />
             <button className="btn sm">Blokir</button>
           </form>

@@ -14,6 +14,23 @@ const KEYWORDS: &[&str] = &[
     "wa.me/", "t.me/", "bit.ly", "tinyurl",
 ];
 
+// Dicocokkan per kata utuh, agar "asuransi" tidak ikut terjaring.
+const PROFANITY: &[&str] = &[
+    "anjing", "anjir", "anjg", "asu", "babi", "bangsat", "bajingan", "brengsek", "kampret", "keparat",
+    "kontol", "memek", "ngentot", "jancok", "jancuk", "goblok", "goblog", "tolol", "bego", "idiot",
+    "tai", "taik", "setan", "monyet", "pelacur", "lonte", "fuck", "shit", "bitch", "asshole", "bastard",
+];
+
+/// Nama perangkat ringkas dari User-Agent. Browser tidak mengirim nama komputer maupun MAC address.
+pub fn device_name(user_agent: &str) -> String {
+    let pick = |list: &[(&str, &'static str)]| list.iter().find(|(k, _)| user_agent.contains(k)).map(|(_, v)| *v);
+    let os = pick(&[("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"),
+        ("Mac OS X", "Mac"), ("CrOS", "ChromeOS"), ("Linux", "Linux")]);
+    let browser = pick(&[("Edg", "Edge"), ("OPR/", "Opera"), ("SamsungBrowser", "Samsung Internet"), ("Firefox", "Firefox"),
+        ("FxiOS", "Firefox"), ("CriOS", "Chrome"), ("Chrome", "Chrome"), ("Safari", "Safari")]);
+    format!("{} · {}", os.unwrap_or("Perangkat tidak dikenal"), browser.unwrap_or("browser lain"))
+}
+
 const DISPOSABLE: &[&str] = &[
     "mailinator.com", "guerrillamail.com", "tempmail.com", "10minutemail.com", "yopmail.com",
     "trashmail.com", "sharklasers.com", "getnada.com", "dispostable.com", "maildrop.cc",
@@ -24,6 +41,7 @@ pub async fn reject_if_invalid(
     db: &PgPool,
     email: &str,
     ip: &str,
+    device_id: Option<&str>,
     title: &str,
     filled_seconds: Option<i64>,
     trusted: bool,
@@ -31,10 +49,11 @@ pub async fn reject_if_invalid(
     let email_lower = email.trim().to_lowercase();
 
     let blocked: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM blocklist WHERE (type = 'email' AND value = $1) OR (type = 'ip' AND value = $2)",
+        "SELECT COUNT(*) FROM blocklist WHERE (type = 'email' AND value = $1) OR (type = 'ip' AND value = $2) OR (type = 'device' AND value = $3)",
     )
     .bind(&email_lower)
     .bind(ip)
+    .bind(device_id)
     .fetch_one(db)
     .await?;
 
@@ -115,6 +134,11 @@ pub fn score_ticket(title: &str, description: &str, email: &str, phone: Option<&
         }
     }
 
+    if let Some(word) = text.split(|c: char| !c.is_alphanumeric()).find(|w| PROFANITY.contains(w)) {
+        score += 60;
+        flags.push(format!("bahasa tidak pantas: {word}"));
+    }
+
     let link_count = text.matches("http://").count() + text.matches("https://").count() + text.matches("www.").count();
     if link_count >= 2 {
         score += 35;
@@ -186,5 +210,16 @@ mod tests {
         );
         assert!(spam >= THRESHOLD);
         assert!(!flags.is_empty());
+    }
+
+    #[test]
+    fn test_profanity_whole_word_and_device_name() {
+        let body = "Printer di ruang keuangan tidak bisa mencetak sejak pagi.";
+        let (rude, _) = score_ticket("Printer rusak, dasar GOBLOK!", body, "a@upitra.ac.id", None);
+        assert!(rude >= THRESHOLD);
+        let (ok, _) = score_ticket("Klaim asuransi lewat sistem gagal", body, "a@upitra.ac.id", None);
+        assert!(ok < THRESHOLD);
+        let ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36 Edg/126";
+        assert_eq!(device_name(ua), "Windows · Edge");
     }
 }

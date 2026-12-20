@@ -21,6 +21,7 @@ import {
   LetterSettingsPage,
   VerifyLetterPage,
 } from './pages/LaptopPages'
+import { AdminLicensePage, LicensePage } from './pages/LicensePages'
 import AdminAssetsPage from './pages/AdminAssetsPage'
 import AdminCatalogPage from './pages/AdminCatalogPage'
 import AdminKbPage from './pages/AdminKbPage'
@@ -80,6 +81,8 @@ export default function App() {
           <Route path="/admin/assets" element={<RequireRole allow="admin"><AdminAssetsPage /></RequireRole>} />
           <Route path="/admin/users" element={<RequireRole allow="admin"><AdminUsersPage /></RequireRole>} />
           <Route path="/admin/security" element={<RequireRole allow="admin"><AdminSecurityPage /></RequireRole>} />
+          <Route path="/lisensi" element={<LicensePage />} />
+          <Route path="/admin/license" element={<RequireRole allow="admin"><AdminLicensePage /></RequireRole>} />
           <Route path="/laptop" element={<LaptopFormPage />} />
           <Route path="/laptop/lacak" element={<LaptopTrackPage />} />
           <Route path="/admin/laptop" element={<RequireRole allow="admin"><AdminLaptopListPage /></RequireRole>} />

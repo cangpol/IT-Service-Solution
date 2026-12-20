@@ -1,3 +1,4 @@
+import { confirmDelete } from '../dialog'
 import { FormEvent, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '../api/client'
@@ -44,8 +45,8 @@ export default function AdminAssetsPage() {
     run(() => apiFetch('/api/admin/assets', { method: 'POST', body: JSON.stringify(form) }), 'Aset disimpan.')
   }
 
-  const remove = (a: Asset) => {
-    if (window.confirm(`Hapus aset ${a.asset_tag}?`)) run(() => apiFetch(`/api/admin/assets/${a.id}`, { method: 'DELETE' }), 'Aset dihapus.')
+  const remove = async (a: Asset) => {
+    if (await confirmDelete(`Aset ${a.asset_tag} akan dihapus`)) run(() => apiFetch(`/api/admin/assets/${a.id}`, { method: 'DELETE' }), 'Aset dihapus.')
   }
 
   return (

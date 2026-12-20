@@ -71,6 +71,11 @@ expect("user ditolak daftar tiket", biasa("GET", "/api/tickets"), 403)
 expect("user ditolak daftar pengguna", biasa("GET", "/api/admin/users"), 403)
 expect("user ditolak ajukan laptop", biasa("POST", "/api/laptop", {"usage_type": "x", "department": "x", "reason": "x", "privacy_consent": True}), 403)
 manager = make_user("manager@upitra.ac.id", "admin")
+lic = {"product": "canva", "reason": "Membuat materi publikasi kegiatan kampus."}
+assert expect("lisensi: akun tanpa Microsoft belum berhak", biasa("GET", "/api/license/mine"), 200)["eligible"] is False
+expect("lisensi: ditolak tanpa Microsoft", biasa("POST", "/api/license", lic), 403)
+expect("lisensi: pengelola tidak mengajukan", tech("POST", "/api/license", lic), 403)
+expect("lisensi: teknisi tidak melihat daftar", tech("GET", "/api/admin/license"), 403)
 expect("peran tak dikenal ditolak", admin("POST", "/api/admin/users", {"full_name": "Mhs", "email": "m@upitra.ac.id", "role": "mahasiswa"}), 400)
 expect("email ganda ditolak", admin("POST", "/api/admin/users", {"full_name": "Dobel", "email": "tech@upitra.ac.id", "role": "technician"}), 400)
 
@@ -83,6 +88,18 @@ made = expect("tamu buat tiket internet", anon("POST", "/api/submit", ticket), 2
 number = made["ticket_number"]
 who = {"ticket_number": number, "token": made["token"]}
 expect("anonim ditolak", anon("GET", f"/api/tickets/{number}"), 401)
+
+# Sumber laporan dan blokir perangkat
+dev = {"X-Device-Id": "0f8a1c2e-1111-4222-8333-944445555666", "User-Agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/126"}
+rude = dict(ticket, title="Printer rusak dasar goblok", requester_email="kasar@upitra.ac.id")
+r = expect("laporan kasar diterima untuk ditinjau", client()("POST", "/api/submit", rude, headers=dev), 200)
+seen = expect("pelapor lacak miliknya", anon("POST", "/api/track", {"ticket_number": r["ticket_number"], "token": r["token"]}), 200)
+assert seen["source"] is None and "submit_ip" not in seen["ticket"], "sumber laporan bocor ke publik"
+detail = expect("admin lihat sumber", admin("GET", f"/api/tickets/{r['ticket_number']}"), 200)
+assert detail["source"]["device_name"] == "Windows · Chrome" and detail["source"]["ip"] and detail["source"]["device_id"] == dev["X-Device-Id"], detail["source"]
+assert "bahasa tidak pantas" in detail["ticket"]["spam_flags"], detail["ticket"]["spam_flags"]
+expect("admin blokir pelapor", admin("POST", f"/api/tickets/{r['ticket_number']}/spam", {"action": "spam", "block": True}), 200)
+expect("perangkat diblokir walau IP dan email baru", client()("POST", "/api/submit", dict(ticket, title="Coba lagi", requester_email="lain@upitra.ac.id"), headers=dev), 400)
 
 body, headers = multipart({"ticket_number": number, "token": "SALAH"}, "a.txt", b"halo")
 expect("lampiran tamu kode salah", anon("POST", "/api/track/attachments", raw=body, headers=headers), 401)

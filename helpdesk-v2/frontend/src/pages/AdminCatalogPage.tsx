@@ -1,3 +1,4 @@
+import { confirmDelete } from '../dialog'
 import { FormEvent, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch, PRIORITY_LABELS } from '../api/client'
@@ -51,8 +52,8 @@ export default function AdminCatalogPage() {
     }
   }
 
-  const remove = (path: string, label: string) => {
-    if (window.confirm(`Hapus ${label}?`)) send(path, 'DELETE', undefined, 'Dihapus.')
+  const remove = async (path: string, label: string) => {
+    if (await confirmDelete(`${label} akan dihapus`)) send(path, 'DELETE', undefined, 'Dihapus.')
   }
 
   const saveCategory = async (e: FormEvent) => {

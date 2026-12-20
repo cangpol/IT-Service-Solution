@@ -1,3 +1,4 @@
+import { confirmDelete } from '../dialog'
 import { FormEvent, lazy, Suspense, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '../api/client'
@@ -62,8 +63,8 @@ export default function AdminKbPage() {
     run(() => apiFetch('/api/admin/kb', { method: 'POST', body: JSON.stringify(form) }), 'Artikel disimpan.')
   }
 
-  const handleDelete = (a: Article) => {
-    if (!window.confirm(`Hapus permanen artikel "${a.title}"?`)) return
+  const handleDelete = async (a: Article) => {
+    if (!(await confirmDelete(`Artikel "${a.title}" akan dihapus permanen`))) return
     run(() => apiFetch(`/api/admin/kb/${a.id}`, { method: 'DELETE' }), 'Artikel dihapus.')
   }
 

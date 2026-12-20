@@ -160,6 +160,11 @@ async fn main() {
         .route("/api/admin/media", post(routes::media::upload).layer(DefaultBodyLimit::max(services::media::MAX_BYTES + 64 * 1024)))
         .route("/api/media/:name", get(routes::media::show))
         // Permintaan laptop: publik (kode lacak), keputusan Admin, master spesifikasi
+        .route("/api/license", post(routes::license::create))
+        .route("/api/license/mine", get(routes::license::mine))
+        .route("/api/license/:id/cancel", post(routes::license::cancel))
+        .route("/api/admin/license", get(routes::license::admin_list))
+        .route("/api/admin/license/:id/review", post(routes::license::review))
         .route("/api/laptop/meta", get(routes::laptop::meta))
         .route("/api/laptop", post(routes::laptop::create))
         .route("/api/laptop/resend", post(routes::laptop::resend))

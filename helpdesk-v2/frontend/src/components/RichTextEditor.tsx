@@ -1,3 +1,4 @@
+import { promptDialog } from '../dialog'
 import { useRef, useState } from 'react'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
@@ -32,8 +33,8 @@ export default function RichTextEditor({ value, onChange }: { value: string; onC
   if (!editor) return null
   const chain = () => editor.chain().focus()
 
-  const setLink = () => {
-    const url = window.prompt('Alamat tautan (kosongkan untuk menghapus):', editor.getAttributes('link').href ?? 'https://')
+  const setLink = async () => {
+    const url = await promptDialog('Tautan', 'Alamat tautan (kosongkan untuk menghapus)', editor.getAttributes('link').href ?? 'https://')
     if (url === null) return
     if (url.trim() === '') chain().unsetLink().run()
     else chain().extendMarkRange('link').setLink({ href: url.trim() }).run()
@@ -47,7 +48,7 @@ export default function RichTextEditor({ value, onChange }: { value: string; onC
       const form = new FormData()
       form.append('file', file)
       const { url } = await apiUpload<{ url: string }>('/api/admin/media', form)
-      const alt = window.prompt('Keterangan singkat gambar (dibacakan untuk pembaca tunanetra):', '') ?? ''
+      const alt = (await promptDialog('Keterangan gambar', 'Keterangan singkat (dibacakan untuk pembaca tunanetra)')) ?? ''
       chain().setImage({ src: url, alt }).run()
     } catch (err) {
       setError((err as Error).message)

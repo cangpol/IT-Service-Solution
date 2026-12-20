@@ -1,3 +1,4 @@
+import { confirmDialog } from '../dialog'
 import { FormEvent, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
@@ -96,7 +97,7 @@ export default function TicketDetailPage() {
   }
 
   const handleSpam = async (action: 'clear' | 'spam') => {
-    if (action === 'spam' && !window.confirm(block ? 'Tandai spam dan blokir email & IP pelapor?' : 'Tandai laporan ini sebagai spam?')) return
+    if (action === 'spam' && !(await confirmDialog('Tandai spam?', block ? 'Laporan ditandai spam. Email, IP, dan perangkat pelapor diblokir.' : 'Laporan ini ditandai sebagai spam.', 'Ya, tandai', true))) return
     setErr('')
     setMsg('')
     try {
@@ -286,8 +287,13 @@ export default function TicketDetailPage() {
 
               <div className="card">
                 <h3>Tinjau Spam</h3>
+                <dl className="small">
+                  <dt>Alamat IP</dt><dd className="mono">{bundle.source?.ip ?? '-'}</dd>
+                  <dt>Perangkat</dt><dd>{bundle.source?.device_name ?? '-'}</dd>
+                  <dt>ID perangkat</dt><dd className="mono" style={{ overflowWrap: 'anywhere' }}>{bundle.source?.device_id ?? '-'}</dd>
+                </dl>
                 <div className="field"><input type="text" aria-label="Alasan spam" placeholder="Alasan (opsional)" maxLength={200} value={spamReason} onChange={(e) => setSpamReason(e.target.value)} /></div>
-                {isAdmin && <div className="field"><label className="small"><input type="checkbox" checked={block} onChange={(e) => setBlock(e.target.checked)} /> Blokir email &amp; IP pelapor</label></div>}
+                {isAdmin && <div className="field"><label className="small"><input type="checkbox" checked={block} onChange={(e) => setBlock(e.target.checked)} /> Blokir email, IP &amp; perangkat pelapor</label></div>}
                 <div className="row">
                   <button className="btn sm ghost" onClick={() => handleSpam('clear')}>Tandai Sah</button>
                   <button className="btn sm" onClick={() => handleSpam('spam')}>Tandai Spam</button>

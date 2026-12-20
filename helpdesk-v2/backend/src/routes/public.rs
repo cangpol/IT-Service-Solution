@@ -273,10 +273,19 @@ pub async fn submit_ticket(
 
     let ip = client_ip(&headers, addr.ip());
 
+    // ID perangkat dibuat frontend; bisa dihapus pengguna, jadi hanya pelengkap blokir IP/email.
+    let device_id: Option<String> = headers
+        .get("x-device-id")
+        .and_then(|v| v.to_str().ok())
+        .filter(|v| (8..=64).contains(&v.len()) && v.chars().all(|c| c.is_ascii_hexdigit() || c == '-'))
+        .map(str::to_lowercase);
+    let device_name = spam::device_name(headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or(""));
+
     if let Some(reason) = spam::reject_if_invalid(
         &state.db,
         &req_email,
         &ip,
+        device_id.as_deref(),
         title,
         payload.filled_seconds,
         user.is_some(),
@@ -322,13 +331,13 @@ pub async fn submit_ticket(
             ticket_type, urgency, approval_status, priority, status,
             requester_user_id, requester_name, requester_email, requester_phone, requester_identifier,
             reporter_type, location, asset_id, response_due_at, resolution_due_at,
-            spam_score, spam_flags, submit_ip, privacy_accepted_at
+            spam_score, spam_flags, submit_ip, privacy_accepted_at, device_id, device_name
          ) VALUES (
             $1, $2, $3, $4, $5,
             $6, $7, $8, $9, 'open',
             $10, $11, $12, $13, $14,
             $15, $16, $17, $18, $19,
-            $20, $21, $22, $23
+            $20, $21, $22, $23, $24, $25
          ) RETURNING id",
     )
     .bind(&ticket_number)
@@ -354,6 +363,8 @@ pub async fn submit_ticket(
     .bind(flags_str)
     .bind(&ip)
     .bind(now)
+    .bind(&device_id)
+    .bind(&device_name)
     .fetch_one(&state.db)
     .await?;
 

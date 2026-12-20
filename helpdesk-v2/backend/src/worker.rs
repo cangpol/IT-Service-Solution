@@ -143,7 +143,7 @@ pub async fn run_maintenance(db: &PgPool, cfg: &AppConfig) {
         }
         if sqlx::query(
             "UPDATE tickets SET requester_user_id = NULL, requester_name = 'Anonim', requester_email = 'anonymized@upitra.ac.id',
-             requester_phone = NULL, requester_identifier = NULL, submit_ip = NULL WHERE id = $1",
+             requester_phone = NULL, requester_identifier = NULL, submit_ip = NULL, device_id = NULL, device_name = NULL WHERE id = $1",
         )
         .bind(id)
         .execute(db)

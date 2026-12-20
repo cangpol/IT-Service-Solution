@@ -1,3 +1,4 @@
+import { confirmDelete } from '../dialog'
 import { FormEvent, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch, LaptopSpec } from '../api/client'
@@ -41,8 +42,8 @@ export default function AdminSpecsPage() {
     run(() => apiFetch('/api/admin/laptop-specs', { method: 'POST', body: JSON.stringify(body) }), 'Spesifikasi disimpan.')
   }
 
-  const remove = (s: LaptopSpec) => {
-    if (window.confirm(`Hapus spesifikasi "${s.name}"? Permintaan lama tidak berubah.`)) {
+  const remove = async (s: LaptopSpec) => {
+    if (await confirmDelete(`Spesifikasi "${s.name}" akan dihapus`, 'Permintaan lama tidak berubah.')) {
       run(() => apiFetch(`/api/admin/laptop-specs/${s.id}`, { method: 'DELETE' }), 'Spesifikasi dihapus.')
     }
   }

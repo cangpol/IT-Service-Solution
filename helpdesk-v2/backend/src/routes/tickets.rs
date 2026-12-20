@@ -37,6 +37,8 @@ pub struct TicketSummary {
     pub sla_paused_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub suspicious: bool,
+    pub submit_ip: Option<String>,
+    pub device_name: Option<String>,
 }
 
 #[derive(Serialize, FromRow)]
@@ -245,7 +247,20 @@ pub async fn load_ticket_bundle(
         vec![]
     };
 
+    // Sumber laporan hanya untuk pengelola; fungsi ini juga melayani halaman lacak publik.
+    let source = if staff {
+        let (ip, device_name, device_id): (Option<String>, Option<String>, Option<String>) =
+            sqlx::query_as("SELECT submit_ip, device_name, device_id FROM tickets WHERE id = $1")
+                .bind(ticket_id)
+                .fetch_one(db)
+                .await?;
+        Some(json!({ "ip": ip, "device_name": device_name, "device_id": device_id }))
+    } else {
+        None
+    };
+
     Ok(json!({
+        "source": source,
         "ticket": ticket,
         "messages": messages,
         "events": events,
@@ -325,7 +340,7 @@ pub async fn list_tickets(
     let list_sql = format!(
         "SELECT id, ticket_number, title, category_id, ticket_type, urgency, approval_status,
                 priority, status, requester_name, reporter_type, resolution_due_at, resolved_at,
-                sla_paused_at, created_at,
+                sla_paused_at, created_at, submit_ip, device_name,
                 ($1 AND spam_score >= $13 AND NOT spam_reviewed AND status != 'spam') AS suspicious
          FROM tickets WHERE {LIST_WHERE} ORDER BY id DESC LIMIT $14 OFFSET $15"
     );
@@ -822,13 +837,13 @@ pub async fn spam_review(
     Json(payload): Json<SpamReviewPayload>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     require_staff(&user)?;
-    let row: Option<(i64, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, status, requester_email, submit_ip FROM tickets WHERE ticket_number = $1",
+    let row: Option<(i64, String, String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT id, status, requester_email, submit_ip, device_id FROM tickets WHERE ticket_number = $1",
     )
     .bind(&number)
     .fetch_optional(&state.db)
     .await?;
-    let Some((ticket_id, status, req_email, submit_ip)) = row else {
+    let Some((ticket_id, status, req_email, submit_ip, device_id)) = row else {
         return Err(AppError::NotFound("Tiket tidak ditemukan.".to_string()));
     };
 
@@ -857,6 +872,14 @@ pub async fn spam_review(
                 .bind(&user.full_name)
                 .execute(&state.db)
                 .await;
+            if let Some(device) = device_id {
+                let _ = sqlx::query("INSERT INTO blocklist (type, value, reason, created_by) VALUES ('device', $1, $2, $3) ON CONFLICT DO NOTHING")
+                    .bind(device)
+                    .bind(reason)
+                    .bind(&user.full_name)
+                    .execute(&state.db)
+                    .await;
+            }
             if let Some(ip) = submit_ip {
                 let _ = sqlx::query("INSERT INTO blocklist (type, value, reason, created_by) VALUES ('ip', $1, $2, $3) ON CONFLICT DO NOTHING")
                     .bind(ip)
