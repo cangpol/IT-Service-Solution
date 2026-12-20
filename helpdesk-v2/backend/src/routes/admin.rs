@@ -439,7 +439,7 @@ pub async fn delete_asset(State(state): State<AppState>, user: AuthUser, Path(id
 pub async fn list_users(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<AuthUser>>, AppError> {
     require_admin(&user)?;
     let rows = sqlx::query_as::<_, AuthUser>(
-        "SELECT id, username, email, full_name, identifier, department, phone, role, is_active, force_password_reset FROM users WHERE role IN ('superadmin', 'admin', 'technician', 'dosen', 'tendik') ORDER BY id",
+        "SELECT id, username, email, full_name, identifier, department, phone, role, is_active, force_password_reset FROM users WHERE role IN ('superadmin', 'admin', 'technician', 'dosen', 'tendik', 'user') ORDER BY id",
     )
     .fetch_all(&state.db)
     .await?;

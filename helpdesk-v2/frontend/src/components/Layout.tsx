@@ -21,13 +21,13 @@ type Item = [string, string, LucideIcon]
 
 /** Pengelola memakai sidebar; pengunjung memakai header publik. */
 export default function Layout() {
-  const { user, isStaff, isAdmin, isSuperadmin, logout } = useAuth()
+  const { user, isStaff, isRequester, isAdmin, isSuperadmin, logout } = useAuth()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => setMenuOpen(false), [pathname])
   // Permintaan laptop hanya ditampilkan kepada akun Dosen dan Tendik.
-  const showLaptop = !!user && !isStaff
+  const showLaptop = isRequester
 
   // Judul tab mengikuti judul halaman (WCAG 2.4.2).
   useEffect(() => {
@@ -63,6 +63,7 @@ export default function Layout() {
               <NavLink to="/blog">Blog Teknis</NavLink>
               {user ? (
                 <>
+                  <NavLink to="/dashboard">Dashboard</NavLink>
                   <NavLink to="/account">Akun</NavLink>
                   <button className="btn sm ghost" onClick={handleLogout}><LogOut size={16} aria-hidden />Keluar</button>
                 </>

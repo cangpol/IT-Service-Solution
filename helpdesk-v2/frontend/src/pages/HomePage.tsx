@@ -30,7 +30,7 @@ const STEPS: Array<[LucideIcon, string, string]> = [
 
 export default function HomePage() {
   const navigate = useNavigate()
-  const { user, isStaff } = useAuth()
+  const { isRequester } = useAuth()
   const [q, setQ] = useState('')
   const [category, setCategory] = useState('')
   const { data } = useQuery<HomeData>({
@@ -123,7 +123,7 @@ export default function HomePage() {
         </ol>
       </section>
 
-      {user && !isStaff && (
+      {isRequester && (
         <section className="hd-laptop">
           <span className="icon-tile big"><Laptop size={32} aria-hidden /></span>
           <div>

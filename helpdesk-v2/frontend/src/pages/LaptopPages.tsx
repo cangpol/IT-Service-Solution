@@ -82,16 +82,16 @@ function LetterButtons({ href }: { href: string }) {
 
 /** Form permintaan laptop: hanya untuk akun Dosen dan Tendik. Backend memeriksa ulang perannya. */
 export function LaptopFormPage() {
-  const { user, isLoading, isStaff, isAdmin } = useAuth()
+  const { user, isLoading, isRequester, isAdmin } = useAuth()
   if (isLoading) return <p className="muted">Memeriksa sesi...</p>
-  if (!user || isStaff) {
+  if (!user || !isRequester) {
     return (
       <div className="card gate">
         <span className="gate-icon"><Laptop size={30} aria-hidden /></span>
         <h1>Permintaan Laptop</h1>
         {user ? (
           <>
-            <p>Form ini khusus akun Dosen dan Tendik. Anda masuk sebagai tim IT.</p>
+            <p>Form ini khusus akun Dosen dan Tendik.</p>
             {isAdmin && <Link to="/admin/laptop" className="btn block">Kelola permintaan laptop</Link>}
           </>
         ) : (

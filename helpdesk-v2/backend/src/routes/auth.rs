@@ -179,6 +179,7 @@ struct MsTokenResponse {
 struct MsGraphUser {
     mail: Option<String>,
     user_principal_name: Option<String>,
+    display_name: Option<String>,
 }
 
 pub async fn office365_callback(
@@ -253,7 +254,7 @@ pub async fn office365_callback(
         .map_err(|e| AppError::Internal(format!("Respon token Office 365 tidak valid: {}", e)))?;
 
     let me_res = http
-        .get("https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName")
+        .get("https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName,displayName")
         .bearer_auth(&ms_token.access_token)
         .send()
         .await
@@ -287,14 +288,27 @@ pub async fn office365_callback(
         }
     }
 
-    // SSO hanya untuk akun pengelola yang sudah dibuat Admin; tidak membuat akun baru.
+    // Akun Microsoft kampus yang belum terdaftar dibuat sebagai 'user'; peran lain hanya diberikan Admin.
+    // Akun yang sudah ada (termasuk yang dinonaktifkan) tidak diubah. Hash "!" = tidak bisa login dengan password.
+    let full_name: String = ms_user.display_name.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or(&email).chars().take(120).collect();
+    let (uid, _) = new_session_token();
+    sqlx::query(
+        "INSERT INTO users (username, email, password_hash, full_name, role)
+         SELECT $1, $2::text, '!', $3, 'user' WHERE NOT EXISTS (SELECT 1 FROM users WHERE LOWER(email) = $2::text)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(format!("sso_{}", &uid[..32]))
+    .bind(&email)
+    .bind(&full_name)
+    .execute(&state.db)
+    .await?;
     let user_id: i64 = sqlx::query_scalar(
-        "SELECT id FROM users WHERE LOWER(email) = $1 AND is_active = TRUE AND role IN ('superadmin', 'admin', 'technician', 'dosen', 'tendik')",
+        "SELECT id FROM users WHERE LOWER(email) = $1 AND is_active = TRUE AND role IN ('superadmin', 'admin', 'technician', 'dosen', 'tendik', 'user')",
     )
     .bind(&email)
     .fetch_optional(&state.db)
     .await?
-    .ok_or_else(|| AppError::Forbidden("Akun ini belum terdaftar sebagai pengelola helpdesk. Hubungi Admin.".to_string()))?;
+    .ok_or_else(|| AppError::Forbidden("Akun Anda dinonaktifkan. Hubungi Admin.".to_string()))?;
 
     let (raw_token, token_hash) = new_session_token();
     let expires = Utc::now() + Duration::days(7);

@@ -122,6 +122,7 @@ async fn main() {
         .route("/api/account/mfa/disable", post(routes::mfa::disable))
         // Tiket (Login / Staf)
         .route("/api/tickets", get(routes::tickets::list_tickets))
+        .route("/api/tickets/mine", get(routes::tickets::mine_tickets))
         .route("/api/tickets/:number", get(routes::tickets::show_ticket))
         .route("/api/tickets/:number", patch(routes::tickets::update_ticket))
         .route("/api/tickets/:number/reply", post(routes::tickets::reply_ticket))

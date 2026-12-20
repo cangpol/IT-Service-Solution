@@ -6,7 +6,7 @@ import SubmitPage from './pages/SubmitPage'
 import TrackPage from './pages/TrackPage'
 import KbPage from './pages/KbPage'
 import { LoginPage } from './pages/AuthPages'
-import DashboardPage from './pages/DashboardPage'
+import DashboardPage, { RequesterDashboard } from './pages/DashboardPage'
 import TicketsPage from './pages/TicketsPage'
 import AdminSpecsPage from './pages/AdminSpecsPage'
 import TicketDetailPage from './pages/TicketDetailPage'
@@ -39,10 +39,14 @@ function RequireAuth({ children }: { children: JSX.Element }) {
   return children
 }
 
-/** Teknisi, Admin, Superadmin. Dosen/Tendik diarahkan ke halaman permintaannya. */
+/** Teknisi, Admin, Superadmin. Peran lain diarahkan ke dashboard-nya. */
 function RequireStaff({ children }: { children: JSX.Element }) {
   const { user, isStaff } = useAuth()
-  return <RequireAuth>{user && !isStaff ? <Navigate to="/laptop" replace /> : children}</RequireAuth>
+  return <RequireAuth>{user && !isStaff ? <Navigate to="/dashboard" replace /> : children}</RequireAuth>
+}
+
+function Dashboard() {
+  return useAuth().isStaff ? <DashboardPage /> : <RequesterDashboard />
 }
 
 /** Hanya Admin/Superadmin, atau khusus Superadmin. */
@@ -64,7 +68,7 @@ export default function App() {
           <Route path="/track" element={<TrackPage />} />
           <Route path="/blog" element={<KbPage />} />
           <Route path="/kb" element={<Navigate to="/blog" replace />} />
-          <Route path="/dashboard" element={<RequireStaff><DashboardPage /></RequireStaff>} />
+          <Route path="/dashboard" element={<RequireAuth><Dashboard /></RequireAuth>} />
           <Route path="/tickets" element={<RequireStaff><TicketsPage /></RequireStaff>} />
           <Route path="/tickets/:number" element={<RequireStaff><TicketDetailPage /></RequireStaff>} />
           <Route path="/problems" element={<RequireStaff><ProblemsPage /></RequireStaff>} />

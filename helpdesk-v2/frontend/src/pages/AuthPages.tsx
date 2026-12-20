@@ -42,7 +42,7 @@ export function LoginPage() {
         return
       }
       await refresh()
-      navigate(res.user?.role === 'dosen' || res.user?.role === 'tendik' ? '/laptop' : '/dashboard')
+      navigate('/dashboard')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login gagal')
     } finally {

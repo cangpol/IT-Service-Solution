@@ -1,4 +1,4 @@
-export type Role = 'superadmin' | 'admin' | 'technician' | 'dosen' | 'tendik'
+export type Role = 'superadmin' | 'admin' | 'technician' | 'dosen' | 'tendik' | 'user'
 
 export const ROLE_LABELS: Record<Role, string> = {
   superadmin: 'Superadmin',
@@ -6,6 +6,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   technician: 'Teknisi',
   dosen: 'Dosen',
   tendik: 'Tendik',
+  user: 'User',
 }
 
 export interface User {

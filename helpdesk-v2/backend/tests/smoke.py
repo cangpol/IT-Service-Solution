@@ -65,8 +65,13 @@ def make_user(email, role):
 
 
 tech = make_user("tech@upitra.ac.id", "technician")
+biasa = make_user("biasa@upitra.ac.id", "user")
+assert expect("user: tiket saya kosong", biasa("GET", "/api/tickets/mine"), 200) == []
+expect("user ditolak daftar tiket", biasa("GET", "/api/tickets"), 403)
+expect("user ditolak daftar pengguna", biasa("GET", "/api/admin/users"), 403)
+expect("user ditolak ajukan laptop", biasa("POST", "/api/laptop", {"usage_type": "x", "department": "x", "reason": "x", "privacy_consent": True}), 403)
 manager = make_user("manager@upitra.ac.id", "admin")
-expect("peran pelapor tidak bisa dibuat", admin("POST", "/api/admin/users", {"full_name": "Mhs", "email": "m@upitra.ac.id", "role": "user"}), 400)
+expect("peran tak dikenal ditolak", admin("POST", "/api/admin/users", {"full_name": "Mhs", "email": "m@upitra.ac.id", "role": "mahasiswa"}), 400)
 expect("email ganda ditolak", admin("POST", "/api/admin/users", {"full_name": "Dobel", "email": "tech@upitra.ac.id", "role": "technician"}), 400)
 
 cats = expect("home", anon("GET", "/api/home"), 200)["categories"]

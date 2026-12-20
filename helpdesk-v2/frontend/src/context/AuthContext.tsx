@@ -6,6 +6,7 @@ interface AuthContextValue {
   user: User | null
   isLoading: boolean
   isStaff: boolean
+  isRequester: boolean
   isAdmin: boolean
   isSuperadmin: boolean
   refresh: () => Promise<void>
@@ -41,9 +42,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isStaff = role === 'superadmin' || role === 'admin' || role === 'technician'
   const isAdmin = role === 'superadmin' || role === 'admin'
   const isSuperadmin = role === 'superadmin'
+  const isRequester = role === 'dosen' || role === 'tendik'
 
   return (
-    <AuthContext.Provider value={{ user: user ?? null, isLoading, isStaff, isAdmin, isSuperadmin, refresh, logout }}>
+    <AuthContext.Provider value={{ user: user ?? null, isLoading, isStaff, isRequester, isAdmin, isSuperadmin, refresh, logout }}>
       {children}
     </AuthContext.Provider>
   )

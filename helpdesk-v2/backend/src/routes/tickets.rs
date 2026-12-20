@@ -375,6 +375,17 @@ pub async fn list_tickets(
     })))
 }
 
+/// Tiket milik akun yang sedang masuk (dashboard User, Dosen, Tendik).
+pub async fn mine_tickets(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<serde_json::Value>>, AppError> {
+    let rows: Vec<(String, String, String, chrono::DateTime<Utc>)> = sqlx::query_as(
+        "SELECT ticket_number, title, status, created_at FROM tickets WHERE requester_user_id = $1 ORDER BY id DESC LIMIT 100",
+    )
+    .bind(user.id)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(rows.into_iter().map(|(n, t, s, c)| json!({ "ticket_number": n, "title": t, "status": s, "created_at": c })).collect()))
+}
+
 async fn authorize_ticket(db: &PgPool, number: &str, user: &AuthUser) -> Result<(i64, Option<i64>), AppError> {
     let row: Option<(i64, Option<i64>)> = sqlx::query_as(
         "SELECT id, requester_user_id FROM tickets WHERE ticket_number = $1",
