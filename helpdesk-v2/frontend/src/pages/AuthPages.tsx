@@ -20,7 +20,7 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    document.title = 'Masuk — IT Helpdesk UPITRA'
+    document.title = 'IT Helpdesk - UPITRA'
   }, [])
 
   const { data: sso } = useQuery<{ office365_enabled: boolean }>({

@@ -31,15 +31,6 @@ export default function Layout() {
   const showLaptop = isRequester
   const showLicense = !!useMyLicenses().data?.eligible && !!user
 
-  // Judul tab mengikuti judul halaman (WCAG 2.4.2).
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const h1 = document.querySelector('main h1')?.textContent
-      document.title = h1 ? `${h1} — IT Helpdesk UPITRA` : 'IT Helpdesk UPITRA'
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [pathname])
-
   const handleLogout = async () => {
     await logout()
     navigate('/')
