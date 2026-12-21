@@ -310,7 +310,9 @@ pub async fn office365_callback(
     .await?
     .ok_or_else(|| AppError::Forbidden("Akun Anda dinonaktifkan. Hubungi Admin.".to_string()))?;
 
-    sqlx::query("UPDATE users SET microsoft_linked = TRUE WHERE id = $1").bind(user_id).execute(&state.db).await?;
+    // Lewat Microsoft berarti identitas sudah terbukti: tidak perlu ganti password sementara.
+    // Password sementara dimatikan ('!') agar tidak bisa dipakai masuk lagi.
+    sqlx::query("UPDATE users SET microsoft_linked = TRUE, force_password_reset = FALSE, password_hash = CASE WHEN force_password_reset THEN '!' ELSE password_hash END WHERE id = $1").bind(user_id).execute(&state.db).await?;
 
     let (raw_token, token_hash) = new_session_token();
     let expires = Utc::now() + Duration::days(7);
