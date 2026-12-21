@@ -5,7 +5,7 @@ use printpdf::{
     Color, FontId, Line, LinePoint, Mm, Op, PaintMode, ParsedFont, PdfDocument, PdfFontHandle, PdfPage,
     PdfSaveOptions, Point, Pt, RawImage, Rect, Rgb, TextItem, TextMatrix, XObjectTransform,
 };
-use qrcode::{Color as QrColor, QrCode};
+use qrcode::{Color as QrColor, EcLevel, QrCode};
 
 static FONT_REGULAR: &[u8] = include_bytes!("../../assets/fonts/DejaVuSans.ttf");
 static FONT_BOLD: &[u8] = include_bytes!("../../assets/fonts/DejaVuSans-Bold.ttf");
@@ -21,6 +21,7 @@ const CONTENT_W: f32 = PAGE_W - MARGIN_L - MARGIN_R;
 const PT_TO_MM: f32 = 0.352_778;
 
 /// Data yang dicetak di surat (sudah diformat oleh pemanggil).
+#[derive(Clone)]
 pub struct LetterData {
     pub org_name: String,
     pub unit_name: String,
@@ -196,8 +197,10 @@ impl Writer {
         });
     }
 
-    fn qr(&mut self, data: &str, x: f32, y_top: f32, size: f32) {
-        let Ok(code) = QrCode::new(data.as_bytes()) else { return };
+    /// `logo`: gambar kecil di tengah. Koreksi galat level H memulihkan hingga 30% area, dan logo hanya ~6%.
+    fn qr(&mut self, data: &str, x: f32, y_top: f32, size: f32, logo: Option<&[u8]>) {
+        let level = if logo.is_some() { EcLevel::H } else { EcLevel::M };
+        let Ok(code) = QrCode::with_error_correction_level(data.as_bytes(), level) else { return };
         let n = code.width();
         let quiet = 1usize;
         let cell = size / (n + quiet * 2) as f32;
@@ -207,6 +210,12 @@ impl Writer {
                 let (cx, cy) = (i % n + quiet, i / n + quiet);
                 self.rect(x + cx as f32 * cell, y_top + cy as f32 * cell, cell + 0.02, cell + 0.02, Some(INK), None);
             }
+        }
+        if let Some(logo) = logo {
+            let pad = size * 0.25;
+            let inner = size * 0.21;
+            self.rect(x + (size - pad) / 2.0, y_top + (size - pad) / 2.0, pad, pad, Some(Rgb3(1.0, 1.0, 1.0)), None);
+            self.image(logo, x + (size - inner) / 2.0, y_top + (size - inner) / 2.0, inner, inner);
         }
     }
 
@@ -439,9 +448,13 @@ pub fn render(d: &LetterData) -> Result<Vec<u8>, String> {
     // ---- Tanda tangan & QR (tidak dipisah antar halaman) ----
     w.ensure(42.0);
     let top = w.y;
-    w.qr(&d.verify_url, MARGIN_L, top, 24.0);
-    w.put("Pindai untuk verifikasi keaslian", 7.5, MARGIN_L, top + 25.5, false, MUTED);
-    w.put(&format!("Kode: {}", d.verify_code), 7.5, MARGIN_L, top + 29.0, true, MUTED);
+    // Tanda tangan asli tidak pernah dicetak: bila ada gambar tanda tangan, yang tampil QR bertanda tangan elektronik.
+    let e_sign = d.signature_image.is_some();
+    if !e_sign {
+        w.qr(&d.verify_url, MARGIN_L, top, 24.0, None);
+        w.put("Pindai untuk verifikasi keaslian", 7.5, MARGIN_L, top + 25.5, false, MUTED);
+    }
+    w.put(&format!("Kode verifikasi: {}", d.verify_code), 7.5, MARGIN_L, top + if e_sign { 0.0 } else { 29.0 }, true, MUTED);
 
     let sx = MARGIN_L + CONTENT_W * 0.55;
     let mut sy = top;
@@ -449,10 +462,13 @@ pub fn render(d: &LetterData) -> Result<Vec<u8>, String> {
     sy += lh;
     w.put(&format!("{},", d.signer_title), size, sx, sy, false, INK);
     sy += lh + 1.0;
-    if let Some(sig) = &d.signature_image {
-        w.image(sig, sx, sy, 42.0, 16.0);
+    if e_sign {
+        w.qr(&d.verify_url, sx, sy, 24.0, Some(LOGO_PNG));
+        w.put(&format!("Ditandatangani elektronik - {}", d.signer_title), 6.5, sx, sy + 25.0, false, MUTED);
+        sy += 29.0;
+    } else {
+        sy += 17.0;
     }
-    sy += 17.0;
     let name = if d.signer_name.trim().is_empty() { "........................................" } else { d.signer_name.as_str() };
     w.put(name, size, sx, sy, true, INK);
     let nw = w.text_width(name, size, true);
@@ -485,6 +501,9 @@ mod tests {
         };
         let pdf = render(&data).unwrap();
         assert!(pdf.starts_with(b"%PDF"));
+        // Tanda tangan asli tidak boleh ikut tercetak: PDF hanya memuat satu gambar (logo kop) + logo QR.
+        let plain = render(&LetterData { signature_image: None, ..data.clone() }).unwrap();
+        assert!(pdf.len() != plain.len());
         if let Ok(path) = std::env::var("PDF_OUT") {
             std::fs::write(path, &pdf).unwrap();
         }

@@ -545,12 +545,12 @@ export function LetterSettingsPage() {
             </div>
           ))}
           <div className="field">
-            <label htmlFor="signature">Gambar tanda tangan (PNG/JPG, maks. 1 MB)</label>
+            <label htmlFor="signature">Gambar tanda tangan Kepala Biro IT (PNG/JPG, maks. 1 MB)</label>
             {data.has_signature && (
               <p><img src={`/api/admin/letter-settings/signature?v=${sigVersion}`} alt="Tanda tangan aktif" style={{ maxHeight: 90, border: '1px solid var(--border)', borderRadius: 8, padding: 6, background: '#fff' }} /></p>
             )}
             <input id="signature" type="file" accept="image/png,image/jpeg" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-            <div className="small muted">Gunakan PNG berlatar transparan. {data.has_signature ? 'Kosongkan bila tidak ingin mengganti.' : 'Wajib diunggah sebelum permintaan dapat disetujui.'}</div>
+            <div className="small muted">Gambar ini tidak dicetak di surat: otomatis diganti QR tanda tangan elektronik berlogo UPITRA dan keterangan jabatan. {data.has_signature ? 'Kosongkan bila tidak ingin mengganti.' : 'Wajib diunggah sebelum permintaan dapat disetujui.'}</div>
           </div>
           <button className="btn">Simpan</button>
         </form>
