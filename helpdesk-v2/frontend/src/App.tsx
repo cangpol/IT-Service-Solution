@@ -12,7 +12,6 @@ import AdminSpecsPage from './pages/AdminSpecsPage'
 import TicketDetailPage from './pages/TicketDetailPage'
 import ProblemsPage from './pages/ProblemsPage'
 import ChangesPage from './pages/ChangesPage'
-import ReportsPage from './pages/ReportsPage'
 import {
   AdminLaptopDetailPage,
   AdminLaptopListPage,
@@ -74,7 +73,7 @@ export default function App() {
           <Route path="/tickets/:number" element={<RequireStaff><TicketDetailPage /></RequireStaff>} />
           <Route path="/problems" element={<RequireStaff><ProblemsPage /></RequireStaff>} />
           <Route path="/changes" element={<RequireStaff><ChangesPage /></RequireStaff>} />
-          <Route path="/reports" element={<RequireStaff><ReportsPage /></RequireStaff>} />
+          <Route path="/reports" element={<Navigate to="/dashboard" replace />} />
           <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
           <Route path="/admin/catalog" element={<RequireRole allow="admin"><AdminCatalogPage /></RequireRole>} />
           <Route path="/admin/kb" element={<RequireRole allow="admin"><AdminKbPage /></RequireRole>} />

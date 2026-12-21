@@ -21,7 +21,7 @@ function Breakdown({ title, rows, labels }: { title: string; rows: CountRow[]; l
   )
 }
 
-export default function ReportsPage() {
+export function KpiSection() {
   const [from, setFrom] = useState(() => daysAgo(30))
   const [to, setTo] = useState(() => daysAgo(0))
   const qs = new URLSearchParams(Object.entries({ from, to }).filter(([, v]) => v))
@@ -47,10 +47,10 @@ export default function ReportsPage() {
     : []
 
   return (
-    <div>
+    <section>
       <div className="row between" style={{ marginBottom: 14 }}>
         <div>
-          <h1 style={{ margin: 0 }}>Laporan KPI Layanan &amp; Infrastruktur IT</h1>
+          <h2 style={{ margin: 0 }}>Laporan KPI Layanan &amp; Infrastruktur IT</h2>
           <p className="small muted" style={{ margin: 0 }}>Periode {from} s.d. {to}</p>
         </div>
         <div className="row no-print">
@@ -96,6 +96,6 @@ export default function ReportsPage() {
           </div>
         </>
       )}
-    </div>
+    </section>
   )
 }

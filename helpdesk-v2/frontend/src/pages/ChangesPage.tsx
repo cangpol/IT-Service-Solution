@@ -1,5 +1,7 @@
 import { FormEvent, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Plus } from 'lucide-react'
+import Modal from '../components/Modal'
 import { apiFetch, fmtDate, Problem } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 
@@ -42,16 +44,14 @@ export default function ChangesPage() {
   const [form, setForm] = useState(EMPTY)
   const [notes, setNotes] = useState<Record<number, string>>({})
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [isOpen, setIsOpen] = useState(false)
 
   const set = (patch: Partial<typeof EMPTY>) => setForm((f) => ({ ...f, ...patch }))
 
-  const run = async (path: string, body: unknown, done: string) => {
+  const run = async (path: string, body: unknown) => {
     setError('')
-    setNotice('')
     try {
       await apiFetch(path, { method: 'POST', body: JSON.stringify(body) })
-      setNotice(done)
       await qc.invalidateQueries({ queryKey: ['changes'] })
       return true
     } catch (err) {
@@ -67,10 +67,10 @@ export default function ChangesPage() {
       scheduled_at: form.scheduled_at ? new Date(form.scheduled_at).toISOString() : null,
       problem_id: form.problem_id ? Number(form.problem_id) : null,
     }
-    if (await run('/api/changes', body, 'Permintaan perubahan diajukan.')) setForm(EMPTY)
+    if (await run('/api/changes', body)) { setForm(EMPTY); setIsOpen(false) }
   }
 
-  const act = (c: Change, action: string) => run(`/api/changes/${c.id}/action`, { action, note: notes[c.id] ?? '' }, `${c.change_number} diperbarui.`)
+  const act = (c: Change, action: string) => run(`/api/changes/${c.id}/action`, { action, note: notes[c.id] ?? '' })
 
   const area = (id: keyof typeof EMPTY, label: string) => (
     <div className="field">
@@ -81,11 +81,15 @@ export default function ChangesPage() {
 
   return (
     <div>
-      <h1>Change Management</h1>
-      {notice && <div className="alert success" role="status">{notice}</div>}
-      {error && <div className="alert error" role="alert">{error}</div>}
-      <div className="split">
-        <div className="grid">
+      <div className="page-head">
+        <div>
+          <h1>Change Management</h1>
+          <p className="muted">Perubahan pada sistem dan infrastruktur: ajukan, setujui, lalu catat hasilnya.</p>
+        </div>
+        <button className="btn" onClick={() => { setError(''); setIsOpen(true) }}><Plus size={18} aria-hidden />Ajukan Perubahan</button>
+      </div>
+      {error && !isOpen && <div className="alert error" role="alert">{error}</div>}
+      <div className="grid g2">
           {changes?.length === 0 && <div className="card muted">Belum ada permintaan perubahan.</div>}
           {changes?.map((c) => {
             const canDecide = c.status === 'submitted' && isAdmin && (c.requested_by !== user?.id || isSuperadmin)
@@ -124,9 +128,10 @@ export default function ChangesPage() {
               </div>
             )
           })}
-        </div>
-        <div className="card">
-          <h2>Ajukan Perubahan</h2>
+      </div>
+      {isOpen && (
+        <Modal wide title="Ajukan Perubahan" onClose={() => setIsOpen(false)}>
+          {error && <div className="alert error" role="alert">{error}</div>}
           <form onSubmit={create}>
             <div className="field"><label htmlFor="change-title">Judul *</label><input id="change-title" type="text" required maxLength={200} value={form.title} onChange={(e) => set({ title: e.target.value })} /></div>
             <div className="field"><label htmlFor="change-type">Jenis</label>
@@ -146,10 +151,10 @@ export default function ChangesPage() {
                 <option value="">-</option>
                 {problems?.map((p) => <option key={p.id} value={p.id}>{p.problem_number} {p.title}</option>)}
               </select></div>
-            <button className="btn block">Ajukan</button>
+            <div className="modal-actions"><button type="button" className="btn ghost" onClick={() => setIsOpen(false)}>Batal</button><button className="btn">Ajukan</button></div>
           </form>
-        </div>
-      </div>
+        </Modal>
+      )}
     </div>
   )
 }

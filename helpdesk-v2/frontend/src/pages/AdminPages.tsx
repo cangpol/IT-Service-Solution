@@ -195,9 +195,22 @@ export function AdminUsersPage() {
   )
 }
 
+const BLOCK_TYPES: Record<string, string> = { email: 'Email', ip: 'IP', device: 'ID perangkat' }
+const AUDIT_LABELS: Record<string, string> = {
+  'user.create': 'Akun dibuat', 'user.update': 'Akun diubah', 'user.profile': 'Profil akun diubah', 'user.delete': 'Akun dihapus',
+  'user.reset_password': 'Password direset', 'user.mfa_enable': 'MFA diaktifkan', 'user.mfa_disable': 'MFA dinonaktifkan',
+  'asset.create': 'Aset ditambah', 'asset.update': 'Aset diubah', 'category.delete': 'Kategori dihapus',
+  'kb.create': 'Artikel dibuat', 'kb.update': 'Artikel diubah', 'kb.delete': 'Artikel dihapus',
+  'spec.create': 'Spesifikasi ditambah', 'spec.update': 'Spesifikasi diubah', 'spec.delete': 'Spesifikasi dihapus',
+  'laptop.forward': 'Permintaan laptop diteruskan', 'change.create': 'Perubahan diajukan',
+  'letter.settings': 'Pengaturan surat diubah', 'letter.signature': 'Tanda tangan surat diubah', 'letter.signer_signature': 'Tanda tangan penandatangan diubah',
+  'reports.export': 'Laporan diekspor', 'license.approve': 'Lisensi disetujui', 'license.reject': 'Lisensi ditolak',
+  'laptop.save': 'Spesifikasi laptop disimpan', 'laptop.approve': 'Permintaan laptop disetujui', 'laptop.reject': 'Permintaan laptop ditolak',
+}
+
 export function AdminSecurityPage() {
   const qc = useQueryClient()
-  const { data: blocklist } = useQuery<Array<{ id: number; type: string; value: string; reason?: string }>>({
+  const { data: blocklist } = useQuery<Array<{ id: number; type: string; value: string; reason?: string; created_at?: string }>>({
     queryKey: ['admin-blocklist'],
     queryFn: () => apiFetch('/api/admin/blocklist'),
   })
@@ -206,45 +219,90 @@ export function AdminSecurityPage() {
     queryFn: () => apiFetch('/api/admin/audit'),
   })
 
+  const [adding, setAdding] = useState(false)
   const [rtype, setRtype] = useState('email')
   const [value, setValue] = useState('')
+  const [reason, setReason] = useState('')
+  const [q, setQ] = useState('')
+  const [limit, setLimit] = useState(25)
 
+  const close = () => { setAdding(false); setValue(''); setReason('') }
   const addBlock = async (e: FormEvent) => {
     e.preventDefault()
-    await apiFetch('/api/admin/blocklist', { method: 'POST', body: JSON.stringify({ rtype, value }) })
-    setValue('')
+    await apiFetch('/api/admin/blocklist', { method: 'POST', body: JSON.stringify({ rtype, value, reason: reason || undefined }) })
+    close()
     await qc.invalidateQueries({ queryKey: ['admin-blocklist'] })
   }
 
+  const needle = q.trim().toLowerCase()
+  const rows = (audit ?? []).filter((a) => !needle || `${AUDIT_LABELS[a.action] ?? ''} ${a.action} ${a.target ?? ''} ${a.actor_name}`.toLowerCase().includes(needle))
+
   return (
     <div>
-      <h1>Keamanan: Blocklist &amp; Audit Log</h1>
-      <div className="grid g2">
-        <div className="card">
-          <h2>Daftar Blokir (Spam)</h2>
-          {blocklist?.map((b) => (
-            <div key={b.id} className="row between small" style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-              <span><b>[{b.type}]</b> {b.value}</span>
-              <button className="btn sm ghost" onClick={async () => { if (!(await confirmDelete(`Blokir ${b.value} akan dihapus`))) return; await apiFetch(`/api/admin/blocklist/${b.id}`, { method: 'DELETE' }); await qc.invalidateQueries({ queryKey: ['admin-blocklist'] }) }}>Hapus</button>
-            </div>
-          ))}
-          <form onSubmit={addBlock} className="row" style={{ marginTop: 12 }}>
-            <select value={rtype} onChange={(e) => setRtype(e.target.value)} style={{ width: 'auto' }}><option value="email">Email</option><option value="ip">IP</option><option value="device">ID perangkat</option></select>
-            <input type="text" required placeholder="Nilai" value={value} onChange={(e) => setValue(e.target.value)} style={{ flex: 1 }} />
-            <button className="btn sm">Blokir</button>
-          </form>
+      <div className="page-head">
+        <div>
+          <h1>Audit &amp; Blokir</h1>
+          <p className="muted">Kelola pelapor yang diblokir dan pantau aktivitas pengelola.</p>
         </div>
+        <button className="btn" onClick={() => setAdding(true)}><Plus size={18} aria-hidden />Tambah Blokir</button>
+      </div>
 
-        <div className="card">
-          <h2>Audit Log Terbaru</h2>
-          {audit?.slice(0, 20).map((a) => (
-            <div key={a.id} className="small" style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-              <b>{a.action}</b> — {a.target || '-'}
-              <div className="muted">{a.actor_name} · {fmtDate(a.created_at)}</div>
-            </div>
-          ))}
+      <div className="card">
+        <div className="card-head"><h2>Daftar Blokir ({blocklist?.length ?? 0})</h2></div>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Jenis</th><th>Nilai</th><th>Alasan</th><th>Sejak</th><th>Aksi</th></tr></thead>
+            <tbody>
+              {blocklist?.length === 0 && <tr><td colSpan={5} className="muted">Belum ada yang diblokir.</td></tr>}
+              {blocklist?.map((b) => (
+                <tr key={b.id}>
+                  <td><span className="badge">{BLOCK_TYPES[b.type] ?? b.type}</span></td>
+                  <td className="mono" style={{ wordBreak: 'break-all' }}>{b.value}</td>
+                  <td className="small">{b.reason || '-'}</td>
+                  <td className="small">{b.created_at ? fmtDate(b.created_at) : '-'}</td>
+                  <td><div className="actions"><button className="btn sm ghost" onClick={async () => { if (!(await confirmDelete(`Blokir ${b.value} akan dihapus`))) return; await apiFetch(`/api/admin/blocklist/${b.id}`, { method: 'DELETE' }); await qc.invalidateQueries({ queryKey: ['admin-blocklist'] }) }}>Buka blokir</button></div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
+
+      <div className="card">
+        <div className="card-head">
+          <h2>Log Aktivitas Terbaru</h2>
+          <input type="search" aria-label="Cari log" placeholder="Cari aksi, pelaku, atau target" value={q} onChange={(e) => { setQ(e.target.value); setLimit(25) }} style={{ maxWidth: 280 }} />
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Waktu</th><th>Pelaku</th><th>Aktivitas</th><th>Target</th></tr></thead>
+            <tbody>
+              {rows.length === 0 && <tr><td colSpan={4} className="muted">Tidak ada aktivitas yang cocok.</td></tr>}
+              {rows.slice(0, limit).map((a) => (
+                <tr key={a.id}>
+                  <td className="small" style={{ whiteSpace: 'nowrap' }}>{fmtDate(a.created_at)}</td>
+                  <td>{a.actor_name}</td>
+                  <td><span className="badge" title={a.action}>{AUDIT_LABELS[a.action] ?? a.action}</span></td>
+                  <td className="small" style={{ wordBreak: 'break-word' }}>{a.target || '-'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {rows.length > limit && <button className="btn sm ghost" style={{ marginTop: 12 }} onClick={() => setLimit((n) => n + 25)}>Tampilkan lebih banyak ({rows.length - limit})</button>}
+      </div>
+
+      {adding && (
+        <Modal title="Tambah Blokir" onClose={close}>
+          <form onSubmit={addBlock}>
+            <div className="field"><label htmlFor="sec-type">Jenis</label>
+              <select id="sec-type" value={rtype} onChange={(e) => setRtype(e.target.value)}>{Object.entries(BLOCK_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+            <div className="field"><label htmlFor="sec-value">Nilai *</label><input id="sec-value" type="text" required value={value} onChange={(e) => setValue(e.target.value)} /></div>
+            <div className="field"><label htmlFor="sec-reason">Alasan</label><input id="sec-reason" type="text" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
+            <div className="modal-actions"><button type="button" className="btn ghost" onClick={close}>Batal</button><button className="btn">Blokir</button></div>
+          </form>
+        </Modal>
+      )}
     </div>
   )
 }

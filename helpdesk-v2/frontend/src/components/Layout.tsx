@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  BookOpen, Bug, GitPullRequestArrow, ChartColumn, FilePenLine, Laptop, LayoutDashboard, LogOut, LucideIcon,
+  BookOpen, Bug, GitPullRequestArrow, FilePenLine, Laptop, LayoutDashboard, LogOut, LucideIcon,
   KeyRound, Menu, MonitorCog, PenTool, Send, X, ShieldCheck, SlidersHorizontal, Tags, Ticket, Users,
 } from 'lucide-react'
 import { ROLE_LABELS } from '../api/client'
@@ -119,7 +119,6 @@ export default function Layout() {
       ...(isAdmin ? [['/admin/laptop', 'Permintaan Laptop', Laptop] as Item, ['/admin/license', 'Permintaan Lisensi', KeyRound] as Item] : []),
       ['/problems', 'Problem (RCA)', Bug],
       ['/changes', 'Change Management', GitPullRequestArrow],
-      ['/reports', 'Laporan KPI', ChartColumn],
     ]],
     ['Konten', [
       ['/blog', 'Blog Teknis', BookOpen],

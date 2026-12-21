@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { AlarmClock, ArrowRight, CheckCircle2, Inbox, LucideIcon, Plus, Wrench } from 'lucide-react'
 import { apiFetch, CountRow, fmtDate, KpiReport, LAPTOP_STATUS_LABELS, ROLE_LABELS, STATUS_LABELS, TicketList, User } from '../api/client'
 import { useAuth } from '../context/AuthContext'
+import { KpiSection } from './ReportsPage'
 import { LicenseRequest, useMyLicenses } from './LicensePages'
 
 const get = <T,>(key: string, path: string) => ({ queryKey: [key, path], queryFn: () => apiFetch<T>(path) })
@@ -109,10 +110,7 @@ export default function DashboardPage() {
         <Bars title="Pengguna per peran" labels={ROLE_LABELS} rows={Object.keys(ROLE_LABELS).map((r) => ({ label: r, total: users?.filter((u) => u.role === r).length ?? 0 }))} />
       )}
 
-      <div className="grid g2">
-        <Bars title="Tiket per kategori (30 hari)" rows={kpi?.by_category ?? []} />
-        <Bars title="Tiket per status (30 hari)" rows={kpi?.by_status ?? []} labels={STATUS_LABELS} />
-      </div>
+      <KpiSection />
     </div>
   )
 }
