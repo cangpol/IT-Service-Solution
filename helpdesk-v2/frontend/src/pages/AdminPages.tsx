@@ -3,6 +3,8 @@ import { FormEvent, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch, fmtDate, Role, ROLE_LABELS, User } from '../api/client'
 import MfaSettings from '../components/MfaSettings'
+import Modal from '../components/Modal'
+import { Plus } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
 export function AdminUsersPage() {
@@ -13,14 +15,15 @@ export function AdminUsersPage() {
     queryFn: () => apiFetch('/api/admin/users'),
   })
 
+  const [creating, setCreating] = useState(false)
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [profile, setProfile] = useState({ identifier: '', department: '', phone: '' })
   const [editing, setEditing] = useState<{ id: number; full_name: string; identifier: string; department: string; phone: string } | null>(null)
   const [role, setRole] = useState<Role>('technician')
   const [tempPw, setTempPw] = useState<{ email: string; password: string } | null>(null)
+  const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
 
   // Admin biasa tidak dapat memberi/mengelola peran Admin dan Superadmin.
   const elevated: Role[] = ['admin', 'superadmin']
@@ -35,6 +38,7 @@ export function AdminUsersPage() {
         body: JSON.stringify({ full_name: fullName, email, role, ...profile }),
       })
       setTempPw({ email, password: res.temp_password })
+      setCreating(false)
       setFullName('')
       setEmail('')
       setProfile({ identifier: '', department: '', phone: '' })
@@ -46,10 +50,8 @@ export function AdminUsersPage() {
 
   const updateUser = async (u: User, nextRole: Role, isActive: boolean) => {
     setError('')
-    setNotice('')
     try {
       await apiFetch(`/api/admin/users/${u.id}`, { method: 'PATCH', body: JSON.stringify({ role: nextRole, is_active: isActive }) })
-      setNotice(`Akun ${u.email} diperbarui.`)
     } catch (err) {
       setError((err as Error).message)
     }
@@ -60,11 +62,9 @@ export function AdminUsersPage() {
     e.preventDefault()
     if (!editing) return
     setError('')
-    setNotice('')
     try {
       await apiFetch(`/api/admin/users/${editing.id}/profile`, { method: 'POST', body: JSON.stringify(editing) })
       setEditing(null)
-      setNotice('Data diri disimpan.')
       await qc.invalidateQueries({ queryKey: ['admin-users'] })
     } catch (err) {
       setError((err as Error).message)
@@ -76,8 +76,6 @@ export function AdminUsersPage() {
   const resetPassword = async (u: User) => {
     if (!(await confirmDialog('Reset password?', `Password ${u.email} diganti dan semua sesinya diakhiri.`, 'Ya, reset', true))) return
     setError('')
-    setNotice('')
-    setTempPw(null)
     try {
       const res = await apiFetch<{ temp_password: string }>(`/api/admin/users/${u.id}/reset`, { method: 'POST' })
       setTempPw({ email: u.email, password: res.temp_password })
@@ -89,80 +87,72 @@ export function AdminUsersPage() {
   const deleteUser = async (u: User) => {
     if (!(await confirmDelete(`Akun ${u.email} akan dihapus permanen`, 'Tiketnya tetap tersimpan. Tindakan ini tidak dapat dibatalkan.'))) return
     setError('')
-    setNotice('')
     try {
       await apiFetch(`/api/admin/users/${u.id}`, { method: 'DELETE' })
-      setNotice(`Akun ${u.email} dihapus.`)
     } catch (err) {
       setError((err as Error).message)
     }
     await qc.invalidateQueries({ queryKey: ['admin-users'] })
   }
 
+  const closeCreate = () => { setCreating(false); setError('') }
+  const closeEdit = () => { setEditing(null); setError('') }
+
   return (
     <div>
-      <h1>Manajemen Pengguna</h1>
-      {tempPw && <div className="alert success" role="status">Password sementara untuk {tempPw.email} (tampil sekali): <b className="mono">{tempPw.password}</b></div>}
-      {notice && <div className="alert success" role="status">{notice}</div>}
-      {error && <div className="alert error" role="alert">{error}</div>}
-      <div className="split">
-        <div className="card">
-          <table>
-            <thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th>Status</th><th>Aksi</th></tr></thead>
-            <tbody>
-              {users?.map((u) => {
-                const locked = u.id === me?.id || (!isSuperadmin && elevated.includes(u.role))
-                return (
-                  <tr key={u.id}>
-                    <td>{u.full_name}</td>
-                    <td>{u.email}</td>
-                    <td>
-                      {locked ? (
-                        <span className="badge">{ROLE_LABELS[u.role] ?? u.role}</span>
-                      ) : (
-                        <select value={u.role} aria-label={`Peran ${u.full_name}`} onChange={(e) => updateUser(u, e.target.value as Role, u.is_active)}>
-                          {assignable.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
-                        </select>
-                      )}
-                    </td>
-                    <td>
-                      {locked ? (u.is_active ? 'Aktif' : 'Nonaktif') : (
-                        <label className="small"><input type="checkbox" checked={u.is_active} onChange={(e) => updateUser(u, u.role, e.target.checked)} /> Aktif</label>
-                      )}
-                    </td>
-                    <td>
+      <div className="page-head">
+        <h1>Manajemen Pengguna</h1>
+        <button className="btn" onClick={() => { setError(''); setCreating(true) }}><Plus size={18} aria-hidden />Tambah Akun</button>
+      </div>
+      {error && !creating && !editing && <div className="alert error" role="alert">{error}</div>}
+      <div className="card table-wrap">
+        <table>
+          <thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th>Status</th><th>Aksi</th></tr></thead>
+          <tbody>
+            {users?.map((u) => {
+              const locked = u.id === me?.id || (!isSuperadmin && elevated.includes(u.role))
+              return (
+                <tr key={u.id}>
+                  <td>{u.full_name}</td>
+                  <td>{u.email}</td>
+                  <td>
+                    {locked ? (
+                      <span className="badge">{ROLE_LABELS[u.role] ?? u.role}</span>
+                    ) : (
+                      <select value={u.role} aria-label={`Peran ${u.full_name}`} onChange={(e) => updateUser(u, e.target.value as Role, u.is_active)}>
+                        {assignable.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+                      </select>
+                    )}
+                  </td>
+                  <td>
+                    {locked ? (u.is_active ? 'Aktif' : 'Nonaktif') : (
+                      <label className="small"><input type="checkbox" checked={u.is_active} onChange={(e) => updateUser(u, u.role, e.target.checked)} /> Aktif</label>
+                    )}
+                  </td>
+                  <td>
+                    <div className="actions">
                       {(u.id === me?.id || !locked) && (
-                        <button className="btn sm ghost" onClick={() => setEditing({ id: u.id, full_name: u.full_name, identifier: u.identifier ?? '', department: u.department ?? '', phone: u.phone ?? '' })}>Ubah data</button>
+                        <button className="btn sm ghost" onClick={() => { setError(''); setEditing({ id: u.id, full_name: u.full_name, identifier: u.identifier ?? '', department: u.department ?? '', phone: u.phone ?? '' }) }}>Ubah data</button>
                       )}
                       {!locked && (
-                        <div className="row">
+                        <>
                           <button className="btn sm ghost" onClick={() => resetPassword(u)}>Reset password</button>
                           <button className="btn sm ghost" onClick={() => deleteUser(u)}>Hapus</button>
-                        </div>
+                        </>
                       )}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-          {!isSuperadmin && <p className="small muted">Akun Admin dan Superadmin hanya dapat diubah oleh Superadmin.</p>}
-        </div>
-        <div>
-        {editing && (
-          <div className="card">
-            <h2>Ubah Data Diri</h2>
-            <form onSubmit={saveProfile}>
-              <div className="field"><label htmlFor="adminpages-1">Nama lengkap *</label><input id="adminpages-1" type="text" required minLength={3} maxLength={120} value={editing.full_name} onChange={(e) => setEditing({ ...editing, full_name: e.target.value })} /></div>
-              {PROFILE_FIELDS.map(([key, label, max]) => (
-                <div key={key} className="field"><label htmlFor={`adminpages-2-${key}`}>{label}</label><input id={`adminpages-2-${key}`} type="text" maxLength={max} value={editing[key]} onChange={(e) => setEditing({ ...editing, [key]: e.target.value })} /></div>
-              ))}
-              <div className="row"><button className="btn">Simpan</button><button type="button" className="btn ghost" onClick={() => setEditing(null)}>Batal</button></div>
-            </form>
-          </div>
-        )}
-        <div className="card">
-          <h2>Tambah Akun</h2>
+                    </div>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+        {!isSuperadmin && <p className="small muted">Akun Admin dan Superadmin hanya dapat diubah oleh Superadmin.</p>}
+      </div>
+
+      {creating && (
+        <Modal title="Tambah Akun" onClose={closeCreate}>
+          {error && <div className="alert error" role="alert">{error}</div>}
           <form onSubmit={handleCreate}>
             <div className="field"><label htmlFor="adminpages-3">Nama lengkap *</label><input id="adminpages-3" type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} /></div>
             <div className="field"><label htmlFor="adminpages-4">Email *</label><input id="adminpages-4" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
@@ -173,11 +163,34 @@ export function AdminUsersPage() {
             {PROFILE_FIELDS.map(([key, label, max]) => (
               <div key={key} className="field"><label htmlFor={`adminpages-6-${key}`}>{label}</label><input id={`adminpages-6-${key}`} type="text" maxLength={max} value={profile[key]} onChange={(e) => setProfile({ ...profile, [key]: e.target.value })} /></div>
             ))}
-            <button className="btn block">Buat Akun</button>
+            <div className="modal-actions"><button type="button" className="btn ghost" onClick={closeCreate}>Batal</button><button className="btn">Buat Akun</button></div>
           </form>
-        </div>
-        </div>
-      </div>
+        </Modal>
+      )}
+
+      {editing && (
+        <Modal title="Ubah Data Diri" onClose={closeEdit}>
+          {error && <div className="alert error" role="alert">{error}</div>}
+          <form onSubmit={saveProfile}>
+            <div className="field"><label htmlFor="adminpages-1">Nama lengkap *</label><input id="adminpages-1" type="text" required minLength={3} maxLength={120} value={editing.full_name} onChange={(e) => setEditing({ ...editing, full_name: e.target.value })} /></div>
+            {PROFILE_FIELDS.map(([key, label, max]) => (
+              <div key={key} className="field"><label htmlFor={`adminpages-2-${key}`}>{label}</label><input id={`adminpages-2-${key}`} type="text" maxLength={max} value={editing[key]} onChange={(e) => setEditing({ ...editing, [key]: e.target.value })} /></div>
+            ))}
+            <div className="modal-actions"><button type="button" className="btn ghost" onClick={closeEdit}>Batal</button><button className="btn">Simpan</button></div>
+          </form>
+        </Modal>
+      )}
+
+      {tempPw && (
+        <Modal title="Password sementara" onClose={() => { setTempPw(null); setCopied(false) }}>
+          <p>Untuk <b>{tempPw.email}</b>. Password hanya tampil sekali; sampaikan ke pemilik akun.</p>
+          <p className="mono" style={{ fontSize: 20, textAlign: 'center', padding: 14, background: '#f3f9fe', borderRadius: 14 }}>{tempPw.password}</p>
+          <div className="modal-actions">
+            <button className="btn ghost" onClick={async () => { await navigator.clipboard?.writeText(tempPw.password); setCopied(true) }}>{copied ? 'Tersalin' : 'Salin'}</button>
+            <button className="btn" onClick={() => { setTempPw(null); setCopied(false) }}>Selesai</button>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

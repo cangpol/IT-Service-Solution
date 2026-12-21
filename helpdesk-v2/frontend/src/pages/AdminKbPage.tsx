@@ -1,7 +1,9 @@
 import { confirmDelete } from '../dialog'
 import { FormEvent, lazy, Suspense, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Plus } from 'lucide-react'
 import { apiFetch } from '../api/client'
+import Modal from '../components/Modal'
 
 const RichTextEditor = lazy(() => import('../components/RichTextEditor'))
 
@@ -30,24 +32,18 @@ export default function AdminKbPage() {
     queryFn: () => apiFetch('/api/admin/kb'),
   })
   const [form, setForm] = useState(EMPTY)
-  // Editor hanya membaca isi saat mount; naikkan kunci ini untuk memuat ulang.
-  const [editorKey, setEditorKey] = useState(0)
-  const open = (next: typeof EMPTY) => {
-    setForm(next)
-    setEditorKey((k) => k + 1)
-  }
+  const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
 
   const set = (patch: Partial<typeof EMPTY>) => setForm((f) => ({ ...f, ...patch }))
+  const show = (next: typeof EMPTY) => { setError(''); setForm(next); setOpen(true) }
+  const close = () => { setOpen(false); setForm(EMPTY); setError('') }
 
-  const run = async (request: () => Promise<unknown>, done: string) => {
+  const run = async (request: () => Promise<unknown>) => {
     setError('')
-    setNotice('')
     try {
       await request()
-      open(EMPTY)
-      setNotice(done)
+      close()
       await qc.invalidateQueries({ queryKey: ['admin-kb'] })
     } catch (err) {
       setError((err as Error).message)
@@ -60,42 +56,45 @@ export default function AdminKbPage() {
       setError('Isi artikel wajib diisi.')
       return
     }
-    run(() => apiFetch('/api/admin/kb', { method: 'POST', body: JSON.stringify(form) }), 'Artikel disimpan.')
+    run(() => apiFetch('/api/admin/kb', { method: 'POST', body: JSON.stringify(form) }))
   }
 
   const handleDelete = async (a: Article) => {
     if (!(await confirmDelete(`Artikel "${a.title}" akan dihapus permanen`))) return
-    run(() => apiFetch(`/api/admin/kb/${a.id}`, { method: 'DELETE' }), 'Artikel dihapus.')
+    run(() => apiFetch(`/api/admin/kb/${a.id}`, { method: 'DELETE' }))
   }
 
   return (
     <div>
-      <h1>Kelola Blog</h1>
-      {notice && <div className="alert success" role="status">{notice}</div>}
-      {error && <div className="alert error" role="alert">{error}</div>}
-      <div className="kb-admin">
-        <div className="card">
-          <table>
-            <thead><tr><th>Judul</th><th>Kategori</th><th>Status</th><th>Aksi</th></tr></thead>
-            <tbody>
-              {articles?.map((a) => (
-                <tr key={a.id}>
-                  <td>{a.title}</td>
-                  <td>{a.category}</td>
-                  <td>{a.is_published ? 'Terbit' : 'Draf'}</td>
-                  <td>
-                    <div className="row">
-                      <button className="btn sm ghost" onClick={() => open({ ...a, body: a.body_format === 'html' ? a.body : textToHtml(a.body), body_format: 'html' })}>Ubah</button>
-                      <button className="btn sm ghost" onClick={() => handleDelete(a)}>Hapus</button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="card">
-          <h2>{form.id ? 'Ubah Artikel' : 'Artikel Baru'}</h2>
+      <div className="page-head">
+        <h1>Kelola Blog</h1>
+        <button className="btn" onClick={() => show(EMPTY)}><Plus size={18} aria-hidden />Artikel Baru</button>
+      </div>
+      {error && !open && <div className="alert error" role="alert">{error}</div>}
+      <div className="card table-wrap">
+        <table>
+          <thead><tr><th>Judul</th><th>Kategori</th><th>Status</th><th>Aksi</th></tr></thead>
+          <tbody>
+            {articles?.length === 0 && <tr><td colSpan={4} className="muted">Belum ada artikel.</td></tr>}
+            {articles?.map((a) => (
+              <tr key={a.id}>
+                <td>{a.title}</td>
+                <td>{a.category}</td>
+                <td><span className="badge">{a.is_published ? 'Terbit' : 'Draf'}</span></td>
+                <td>
+                  <div className="actions">
+                    <button className="btn sm ghost" onClick={() => show({ ...a, body: a.body_format === 'html' ? a.body : textToHtml(a.body), body_format: 'html' })}>Ubah</button>
+                    <button className="btn sm ghost" onClick={() => handleDelete(a)}>Hapus</button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {open && (
+        <Modal wide title={form.id ? 'Ubah Artikel' : 'Artikel Baru'} onClose={close}>
+          {error && <div className="alert error" role="alert">{error}</div>}
           <form onSubmit={handleSave}>
             <div className="field"><label htmlFor="kb-title">Judul *</label><input id="kb-title" type="text" required maxLength={200} value={form.title} onChange={(e) => set({ title: e.target.value })} /></div>
             <div className="field"><label htmlFor="kb-category">Kategori *</label><input id="kb-category" type="text" required maxLength={100} value={form.category} onChange={(e) => set({ category: e.target.value })} /></div>
@@ -103,19 +102,16 @@ export default function AdminKbPage() {
             <div className="field">
               <label>Isi *</label>
               <Suspense fallback={<p className="muted">Memuat editor...</p>}>
-                <RichTextEditor key={editorKey} value={form.body} onChange={(body) => set({ body })} />
+                <RichTextEditor value={form.body} onChange={(body) => set({ body })} />
               </Suspense>
             </div>
             <div className="field">
               <label className="small"><input type="checkbox" checked={form.is_published} onChange={(e) => set({ is_published: e.target.checked })} style={{ width: 'auto' }} /> Terbitkan</label>
             </div>
-            <div className="row">
-              <button className="btn">Simpan</button>
-              {form.id && <button type="button" className="btn ghost" onClick={() => open(EMPTY)}>Batal</button>}
-            </div>
+            <div className="modal-actions"><button type="button" className="btn ghost" onClick={close}>Batal</button><button className="btn">Simpan</button></div>
           </form>
-        </div>
-      </div>
+        </Modal>
+      )}
     </div>
   )
 }

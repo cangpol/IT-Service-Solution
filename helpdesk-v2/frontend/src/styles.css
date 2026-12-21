@@ -463,3 +463,27 @@ main { isolation: isolate; }
 .popup-actions { display: flex; gap: 10px; justify-content: center; }
 .popup-actions .btn { flex: 1; justify-content: center; min-height: 44px; }
 .popup .btn.danger { background: #b91c1c; }
+
+/* Halaman CRUD pengelola */
+.page-head, .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.page-head h1, .card-head h2 { margin: 0; }
+.card-head { margin-bottom: 10px; }
+.table-wrap { overflow-x: auto; }
+.table-wrap td select { min-width: 150px; }
+.actions { display: flex; flex-wrap: nowrap; gap: 6px; white-space: nowrap; }
+.list-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.list-row:last-of-type { border-bottom: 0; }
+.list-row > span:first-child, .list-row > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+
+.modal { width: min(94vw, 520px); max-height: 90vh; padding: 0; border: 0; border-radius: 24px; background: #fff; color: var(--text); box-shadow: 0 30px 80px rgba(6, 23, 46, .3); overflow: hidden; }
+.modal[open] { display: flex; flex-direction: column; animation: popup-in .18s ease-out; }
+.modal.wide { width: min(96vw, 900px); }
+.modal::backdrop { background: rgba(6, 23, 46, .45); backdrop-filter: blur(3px); }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 24px 14px; border-bottom: 1px solid var(--border); }
+.modal-head h2 { margin: 0; font-size: 20px; }
+.modal-x { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--muted); cursor: pointer; }
+.modal-x:hover { background: #eaf5ff; color: var(--blue); }
+.modal-body { padding: 20px 24px 24px; overflow-y: auto; }
+.modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; position: sticky; bottom: -24px; padding: 12px 0 24px; margin-bottom: -24px; background: #fff; }
+.modal-actions .btn { min-width: 110px; justify-content: center; }
+@media (prefers-reduced-motion: reduce) { .modal[open] { animation: none; } }

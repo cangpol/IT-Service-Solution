@@ -1,7 +1,9 @@
 import { confirmDelete } from '../dialog'
 import { FormEvent, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Plus } from 'lucide-react'
 import { apiFetch, PRIORITY_LABELS } from '../api/client'
+import Modal from '../components/Modal'
 
 interface Category { id: number; name: string; description?: string | null; is_active: boolean; needs_approval: boolean }
 interface Sla { priority: string; response_minutes: number; resolution_minutes: number }
@@ -29,21 +31,22 @@ function SlaRow({ sla, onSave }: { sla: Sla; onSave: (s: Sla) => void }) {
   )
 }
 
+type Open = null | 'category' | 'announcement' | 'holiday'
+
 export default function AdminCatalogPage() {
   const qc = useQueryClient()
   const { data } = useQuery<Catalog>({ queryKey: ['admin-catalog'], queryFn: () => apiFetch('/api/admin/catalog') })
+  const [open, setOpen] = useState<Open>(null)
   const [category, setCategory] = useState(NEW_CATEGORY)
-  const [ann, setAnn] = useState({ title: '', message: '', severity: 'warning' })
+  const NEW_ANN = { title: '', message: '', severity: 'warning' }
+  const [ann, setAnn] = useState(NEW_ANN)
   const [holiday, setHoliday] = useState({ holiday_date: '', name: '' })
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
 
-  const send = async (path: string, method: string, body?: unknown, done = 'Tersimpan.') => {
+  const send = async (path: string, method: string, body?: unknown) => {
     setError('')
-    setNotice('')
     try {
       await apiFetch(path, { method, body: body ? JSON.stringify(body) : undefined })
-      setNotice(done)
       await qc.invalidateQueries({ queryKey: ['admin-catalog'] })
       return true
     } catch (err) {
@@ -52,56 +55,48 @@ export default function AdminCatalogPage() {
     }
   }
 
+  const show = (which: Exclude<Open, null>) => { setError(''); setOpen(which) }
+  const close = () => { setOpen(null); setError(''); setCategory(NEW_CATEGORY); setAnn(NEW_ANN); setHoliday({ holiday_date: '', name: '' }) }
+
   const remove = async (path: string, label: string) => {
-    if (await confirmDelete(`${label} akan dihapus`)) send(path, 'DELETE', undefined, 'Dihapus.')
+    if (await confirmDelete(`${label} akan dihapus`)) send(path, 'DELETE')
   }
 
   const saveCategory = async (e: FormEvent) => {
     e.preventDefault()
-    if (await send('/api/admin/categories', 'POST', category)) setCategory(NEW_CATEGORY)
+    if (await send('/api/admin/categories', 'POST', category)) close()
   }
 
   const addAnnouncement = async (e: FormEvent) => {
     e.preventDefault()
-    if (await send('/api/admin/announcements', 'POST', ann)) setAnn({ ...ann, title: '', message: '' })
+    if (await send('/api/admin/announcements', 'POST', ann)) close()
   }
 
   const addHoliday = async (e: FormEvent) => {
     e.preventDefault()
-    if (await send('/api/admin/holidays', 'POST', holiday)) setHoliday({ holiday_date: '', name: '' })
+    if (await send('/api/admin/holidays', 'POST', holiday)) close()
   }
 
   return (
     <div>
-      <h1>Katalog, SLA, Pengumuman &amp; Hari Libur</h1>
-      {notice && <div className="alert success" role="status">{notice}</div>}
-      {error && <div className="alert error" role="alert">{error}</div>}
+      <div className="page-head"><h1>Katalog, SLA, Pengumuman &amp; Hari Libur</h1></div>
+      {error && !open && <div className="alert error" role="alert">{error}</div>}
       <div className="grid g2">
         <div className="card">
-          <h2>Kategori Layanan</h2>
+          <div className="card-head"><h2>Kategori Layanan</h2><button className="btn sm" onClick={() => { setCategory(NEW_CATEGORY); show('category') }}><Plus size={16} aria-hidden />Tambah</button></div>
           {data?.categories.map((c) => (
-            <div key={c.id} className="row between small" style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-              <span><b>{c.name}</b> {!c.is_active && <span className="badge">Nonaktif</span>} {c.needs_approval && <span className="badge s-review">Perlu persetujuan</span>}<div className="muted">{c.description || '-'}</div></span>
-              <span className="row">
-                <button className="btn sm ghost" onClick={() => setCategory({ ...c, description: c.description ?? '' })}>Ubah</button>
+            <div key={c.id} className="list-row">
+              <span><b>{c.name}</b> {!c.is_active && <span className="badge">Nonaktif</span>} {c.needs_approval && <span className="badge s-review">Perlu persetujuan</span>}<div className="muted small">{c.description || '-'}</div></span>
+              <span className="actions">
+                <button className="btn sm ghost" onClick={() => { setCategory({ ...c, description: c.description ?? '' }); show('category') }}>Ubah</button>
                 <button className="btn sm ghost" onClick={() => remove(`/api/admin/categories/${c.id}`, `kategori "${c.name}"`)}>Hapus</button>
               </span>
             </div>
           ))}
-          <form onSubmit={saveCategory} style={{ marginTop: 12 }}>
-            <div className="field"><input type="text" required maxLength={100} aria-label="Nama kategori" placeholder="Nama kategori" value={category.name} onChange={(e) => setCategory({ ...category, name: e.target.value })} /></div>
-            <div className="field"><input type="text" maxLength={255} aria-label="Deskripsi kategori" placeholder="Deskripsi" value={category.description} onChange={(e) => setCategory({ ...category, description: e.target.value })} /></div>
-            <div className="row">
-              <label className="small"><input type="checkbox" checked={category.is_active} onChange={(e) => setCategory({ ...category, is_active: e.target.checked })} /> Aktif</label>
-              <label className="small"><input type="checkbox" checked={category.needs_approval} onChange={(e) => setCategory({ ...category, needs_approval: e.target.checked })} /> Perbaikan perlu persetujuan Admin</label>
-              <button className="btn sm">{category.id ? 'Simpan perubahan' : 'Tambah'}</button>
-              {category.id && <button type="button" className="btn sm ghost" onClick={() => setCategory(NEW_CATEGORY)}>Batal</button>}
-            </div>
-          </form>
         </div>
 
         <div className="card">
-          <h2>Kebijakan SLA (menit jam kerja)</h2>
+          <div className="card-head"><h2>Kebijakan SLA (menit jam kerja)</h2></div>
           <table>
             <thead><tr><th>Prioritas</th><th>Respons</th><th>Penyelesaian</th><th></th></tr></thead>
             <tbody>
@@ -114,36 +109,61 @@ export default function AdminCatalogPage() {
 
       <div className="grid g2">
         <div className="card">
-          <h2>Pengumuman Layanan / Gangguan Massal</h2>
+          <div className="card-head"><h2>Pengumuman Layanan</h2><button className="btn sm" onClick={() => show('announcement')}><Plus size={16} aria-hidden />Tambah</button></div>
+          {data?.announcements.length === 0 && <p className="muted small">Belum ada pengumuman.</p>}
           {data?.announcements.map((a) => (
-            <div key={a.id} className="row between small" style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-              <div><b>{a.title}</b> ({a.severity})<div className="muted">{a.message}</div></div>
+            <div key={a.id} className="list-row">
+              <div><b>{a.title}</b> <span className="badge">{a.severity}</span><div className="muted small">{a.message}</div></div>
               <button className="btn sm ghost" onClick={() => remove(`/api/admin/announcements/${a.id}`, `pengumuman "${a.title}"`)}>Hapus</button>
             </div>
           ))}
-          <form onSubmit={addAnnouncement} style={{ marginTop: 12 }}>
-            <div className="field"><input type="text" required aria-label="Judul pengumuman" placeholder="Judul pengumuman" value={ann.title} onChange={(e) => setAnn({ ...ann, title: e.target.value })} /></div>
-            <div className="field"><select aria-label="Tingkat" value={ann.severity} onChange={(e) => setAnn({ ...ann, severity: e.target.value })}><option value="info">Info</option><option value="warning">Peringatan</option><option value="critical">Kritis</option></select></div>
-            <div className="field"><textarea required aria-label="Pesan" placeholder="Pesan..." value={ann.message} onChange={(e) => setAnn({ ...ann, message: e.target.value })} /></div>
-            <button className="btn sm">Terbitkan</button>
-          </form>
         </div>
 
         <div className="card">
-          <h2>Kalender Hari Libur Nasional</h2>
+          <div className="card-head"><h2>Kalender Hari Libur Nasional</h2><button className="btn sm" onClick={() => show('holiday')}><Plus size={16} aria-hidden />Tambah</button></div>
+          {data?.holidays.length === 0 && <p className="muted small">Belum ada hari libur.</p>}
           {data?.holidays.map((h) => (
-            <div key={h.id} className="row between small" style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
+            <div key={h.id} className="list-row">
               <span><b className="mono">{h.holiday_date}</b> — {h.name}</span>
               <button className="btn sm ghost" onClick={() => remove(`/api/admin/holidays/${h.id}`, `hari libur ${h.name}`)}>Hapus</button>
             </div>
           ))}
-          <form onSubmit={addHoliday} className="row" style={{ marginTop: 12 }}>
-            <input type="date" required aria-label="Tanggal libur" value={holiday.holiday_date} onChange={(e) => setHoliday({ ...holiday, holiday_date: e.target.value })} />
-            <input type="text" required aria-label="Nama hari libur" placeholder="Nama hari libur" value={holiday.name} onChange={(e) => setHoliday({ ...holiday, name: e.target.value })} style={{ flex: 1 }} />
-            <button className="btn sm">Tambah</button>
-          </form>
         </div>
       </div>
+
+      {open === 'category' && (
+        <Modal title={category.id ? 'Ubah Kategori' : 'Tambah Kategori'} onClose={close}>
+          {error && <div className="alert error" role="alert">{error}</div>}
+          <form onSubmit={saveCategory}>
+            <div className="field"><label htmlFor="cat-name">Nama kategori *</label><input id="cat-name" type="text" required maxLength={100} value={category.name} onChange={(e) => setCategory({ ...category, name: e.target.value })} /></div>
+            <div className="field"><label htmlFor="cat-desc">Deskripsi</label><input id="cat-desc" type="text" maxLength={255} value={category.description} onChange={(e) => setCategory({ ...category, description: e.target.value })} /></div>
+            <div className="field"><label className="small"><input type="checkbox" checked={category.is_active} onChange={(e) => setCategory({ ...category, is_active: e.target.checked })} /> Aktif</label></div>
+            <div className="field"><label className="small"><input type="checkbox" checked={category.needs_approval} onChange={(e) => setCategory({ ...category, needs_approval: e.target.checked })} /> Perbaikan perlu persetujuan Admin</label></div>
+            <div className="modal-actions"><button type="button" className="btn ghost" onClick={close}>Batal</button><button className="btn">Simpan</button></div>
+          </form>
+        </Modal>
+      )}
+      {open === 'announcement' && (
+        <Modal title="Terbitkan Pengumuman" onClose={close}>
+          {error && <div className="alert error" role="alert">{error}</div>}
+          <form onSubmit={addAnnouncement}>
+            <div className="field"><label htmlFor="ann-title">Judul *</label><input id="ann-title" type="text" required value={ann.title} onChange={(e) => setAnn({ ...ann, title: e.target.value })} /></div>
+            <div className="field"><label htmlFor="ann-sev">Tingkat</label><select id="ann-sev" value={ann.severity} onChange={(e) => setAnn({ ...ann, severity: e.target.value })}><option value="info">Info</option><option value="warning">Peringatan</option><option value="critical">Kritis</option></select></div>
+            <div className="field"><label htmlFor="ann-msg">Pesan *</label><textarea id="ann-msg" rows={4} required value={ann.message} onChange={(e) => setAnn({ ...ann, message: e.target.value })} /></div>
+            <div className="modal-actions"><button type="button" className="btn ghost" onClick={close}>Batal</button><button className="btn">Terbitkan</button></div>
+          </form>
+        </Modal>
+      )}
+      {open === 'holiday' && (
+        <Modal title="Tambah Hari Libur" onClose={close}>
+          {error && <div className="alert error" role="alert">{error}</div>}
+          <form onSubmit={addHoliday}>
+            <div className="field"><label htmlFor="hol-date">Tanggal *</label><input id="hol-date" type="date" required value={holiday.holiday_date} onChange={(e) => setHoliday({ ...holiday, holiday_date: e.target.value })} /></div>
+            <div className="field"><label htmlFor="hol-name">Nama hari libur *</label><input id="hol-name" type="text" required value={holiday.name} onChange={(e) => setHoliday({ ...holiday, name: e.target.value })} /></div>
+            <div className="modal-actions"><button type="button" className="btn ghost" onClick={close}>Batal</button><button className="btn">Tambah</button></div>
+          </form>
+        </Modal>
+      )}
     </div>
   )
 }
