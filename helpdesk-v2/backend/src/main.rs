@@ -17,6 +17,7 @@ use sqlx::postgres::PgPoolOptions;
 use state::AppState;
 use std::net::SocketAddr;
 use tower_http::cors::CorsLayer;
+use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -194,6 +195,8 @@ async fn main() {
             services::throttle::limit,
         ))
         .with_state(state)
+        // Jawaban API tidak boleh tersimpan di cache/riwayat browser (data akun tampil lagi lewat tombol Kembali setelah keluar); media publik mengatur cache-nya sendiri.
+        .layer(SetResponseHeaderLayer::if_not_present(header::CACHE_CONTROL, HeaderValue::from_static("no-store")))
         .layer(TraceLayer::new_for_http())
         .layer(cors);
 

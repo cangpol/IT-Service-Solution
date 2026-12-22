@@ -145,7 +145,7 @@ pub async fn office365_login(State(state): State<AppState>) -> Result<impl IntoR
         .await?;
 
     let authorize_url = format!(
-        "https://login.microsoftonline.com/{}/oauth2/v2.0/authorize?client_id={}&response_type=code&redirect_uri={}&response_mode=query&scope={}&state={}",
+        "https://login.microsoftonline.com/{}/oauth2/v2.0/authorize?client_id={}&response_type=code&redirect_uri={}&response_mode=query&prompt=select_account&scope={}&state={}",
         urlencoding::encode(&state.config.m365_tenant_id),
         urlencoding::encode(client_id),
         urlencoding::encode(&state.config.m365_redirect_uri),

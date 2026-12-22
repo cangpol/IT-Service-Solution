@@ -34,8 +34,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const logout = async () => {
-    await apiFetch('/api/auth/logout', { method: 'POST' })
-    qc.setQueryData(['auth-me'], null)
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST' })
+    } finally {
+      // Buang semua data akun sebelumnya dari memori, termasuk bila server tak terjangkau.
+      qc.clear()
+      qc.setQueryData(['auth-me'], null)
+    }
   }
 
   const role = user?.role
