@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   BookOpen, Bug, GitPullRequestArrow, FilePenLine, Laptop, LayoutDashboard, LogOut, LucideIcon,
-  KeyRound, Menu, MonitorCog, PenTool, Send, X, ShieldCheck, SlidersHorizontal, Tags, Ticket, Users,
+  KeyRound, Menu, MonitorCog, PenTool, Search, Send, UserCog, X, ShieldCheck, SlidersHorizontal, Tags, Ticket, Users,
 } from 'lucide-react'
 import { ROLE_LABELS } from '../api/client'
 import { useMyLicenses } from '../pages/LicensePages'
@@ -20,7 +20,7 @@ const Brand = () => (
 
 type Item = [string, string, LucideIcon]
 
-/** Pengelola memakai sidebar; pengunjung memakai header publik. */
+/** Semua akun yang sudah masuk memakai sidebar; pengunjung memakai header publik. */
 export default function Layout() {
   const { user, isStaff, isRequester, isAdmin, isSuperadmin, logout } = useAuth()
   const navigate = useNavigate()
@@ -36,7 +36,7 @@ export default function Layout() {
     navigate('/')
   }
 
-  if (!user || !isStaff) {
+  if (!user) {
     return (
       <>
         <a href="#konten" className="skip">Lompat ke konten</a>
@@ -55,15 +55,7 @@ export default function Layout() {
               {showLaptop && <NavLink to="/laptop">Permintaan Laptop</NavLink>}
               {showLicense && <NavLink to="/lisensi">Lisensi</NavLink>}
               <NavLink to="/blog">Blog Teknis</NavLink>
-              {user ? (
-                <>
-                  <NavLink to="/dashboard">Dashboard</NavLink>
-                  <NavLink to="/account">Akun</NavLink>
-                  <button className="btn sm ghost" onClick={handleLogout}><LogOut size={16} aria-hidden />Keluar</button>
-                </>
-              ) : (
-                <NavLink to="/login" className="btn sm ghost">Masuk</NavLink>
-              )}
+              <NavLink to="/login" className="btn sm ghost">Masuk</NavLink>
               <Link to="/submit" className="btn sm"><Send size={16} aria-hidden />Buat Tiket</Link>
             </nav>
           </div>
@@ -93,7 +85,7 @@ export default function Layout() {
               <nav aria-label="Informasi">
                 <b>Informasi</b>
                 <Link to="/blog">Blog teknis</Link>
-                <Link to={user ? '/account' : '/login'}>{user ? 'Akun saya' : 'Masuk'}</Link>
+                <Link to="/login">Masuk</Link>
               </nav>
             </div>
             <div className="footer-bottom">© {new Date().getFullYear()} Universitas Pignatelli Triputra</div>
@@ -103,7 +95,19 @@ export default function Layout() {
     )
   }
 
-  const groups: Array<[string, Item[]]> = [
+  const requesterGroups: Array<[string, Item[]]> = [
+    ['Layanan', [
+      ['/dashboard', 'Dashboard', LayoutDashboard],
+      ['/submit', 'Buat Tiket', Send],
+      ['/track', 'Lacak Tiket', Search],
+      ...(showLaptop ? [['/laptop', 'Permintaan Laptop', Laptop] as Item] : []),
+      ...(showLicense ? [['/lisensi', 'Permintaan Lisensi', KeyRound] as Item] : []),
+    ]],
+    ['Informasi', [['/blog', 'Blog Teknis', BookOpen]]],
+    ['Akun', [['/account', 'Pengaturan Akun', UserCog]]],
+  ]
+
+  const groups: Array<[string, Item[]]> = !isStaff ? requesterGroups : [
     ['Operasional', [
       ['/dashboard', 'Dashboard', LayoutDashboard],
       ['/tickets', 'Tiket', Ticket],
@@ -141,12 +145,12 @@ export default function Layout() {
             {menuOpen ? <X size={22} aria-hidden /> : <Menu size={22} aria-hidden />}
           </button>
         </div>
-        <nav aria-label="Navigasi pengelola">
+        <nav aria-label={isStaff ? 'Navigasi pengelola' : 'Navigasi layanan'}>
           {groups.map(([title, links]) => (
             <div key={title} className="sidegroup">
               <span>{title}</span>
               {links.map(([to, label, Icon]) => (
-                <NavLink key={to} to={to} end={to === '/admin/laptop'}><Icon size={18} aria-hidden />{label}</NavLink>
+                <NavLink key={to} to={to} end={to === '/admin/laptop' || to === '/laptop'}><Icon size={18} aria-hidden />{label}</NavLink>
               ))}
             </div>
           ))}

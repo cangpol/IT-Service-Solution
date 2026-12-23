@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { AlarmClock, ArrowRight, CheckCircle2, Inbox, LucideIcon, Plus, Wrench } from 'lucide-react'
-import { apiFetch, CountRow, fmtDate, KpiReport, LAPTOP_STATUS_LABELS, ROLE_LABELS, STATUS_LABELS, TicketList, User } from '../api/client'
+import { AlarmClock, ArrowRight, BookOpen, CheckCircle2, Inbox, KeyRound, Laptop, LucideIcon, Plus, Search, Send, Ticket, Wrench } from 'lucide-react'
+import Announcements from '../components/Announcements'
+import { Announcement, apiFetch, CountRow, fmtDate, KpiReport, LAPTOP_STATUS_LABELS, ROLE_LABELS, STATUS_LABELS, TicketList, User } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import { KpiSection } from './ReportsPage'
 import { LicenseRequest, useMyLicenses } from './LicensePages'
@@ -118,63 +119,109 @@ export default function DashboardPage() {
 interface MyTicket { ticket_number: string; title: string; status: string; created_at: string }
 interface MyLaptop { id: number; request_number: string; status: string; created_at: string }
 
+const PROGRESS: Record<string, number> = { open: 15, in_progress: 45, pending: 45, review: 75, resolved: 100, closed: 100 }
+
+function Empty({ icon: Icon, text, to, cta }: { icon: LucideIcon; text: string; to: string; cta: string }) {
+  return (
+    <div className="empty">
+      <i><Icon size={24} aria-hidden /></i>
+      <p>{text}</p>
+      <Link to={to} className="btn sm">{cta}</Link>
+    </div>
+  )
+}
+
 /** Dashboard User, Dosen, dan Tendik: hanya data milik sendiri. */
 export function RequesterDashboard() {
   const { user, isRequester } = useAuth()
   const { data: tickets } = useQuery(get<MyTicket[]>('my-tickets', '/api/tickets/mine'))
   const { data: laptops } = useQuery({ ...get<MyLaptop[]>('laptop-mine-dash', '/api/laptop/mine'), enabled: isRequester })
   const { data: license } = useMyLicenses()
+  const { data: home } = useQuery({ ...get<{ announcements: Announcement[] }>('home', '/api/home') })
   const done = tickets?.filter((t) => ['resolved', 'closed'].includes(t.status)).length ?? 0
   const active = tickets?.filter((t) => !['resolved', 'closed', 'spam'].includes(t.status)).length ?? 0
+  const pendingLaptop = laptops?.filter((r) => ['submitted', 'verified'].includes(r.status)).length ?? 0
+  const pendingLicense = license?.rows.filter((l) => l.status === 'submitted').length ?? 0
+  const initials = (user?.full_name ?? '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+  const hour = Number(new Date().toLocaleTimeString('id-ID', { hour: '2-digit', hour12: false, timeZone: 'Asia/Jakarta' }).slice(0, 2))
+  const greet = hour < 11 ? 'Selamat pagi' : hour < 15 ? 'Selamat siang' : hour < 19 ? 'Selamat sore' : 'Selamat malam'
+
+  type Quick = [string, string, string, LucideIcon, string]
+  const quick: Quick[] = [
+    ['/submit', 'Buat tiket', 'Laporkan kendala IT di kampus.', Send, 'blue'],
+    ['/track', 'Lacak tiket', 'Cek perkembangan dengan nomor tiket.', Search, 'teal'],
+    ...(isRequester ? ([['/laptop', 'Permintaan laptop', 'Ajukan laptop kerja dan pantau persetujuannya.', Laptop, 'amber']] as Quick[]) : []),
+    ...(license?.eligible ? ([['/lisensi', 'Permintaan lisensi', 'Windows, Office 365, Adobe, Canva, dan lainnya.', KeyRound, 'violet']] as Quick[]) : []),
+    ['/blog', 'Blog teknis', 'Panduan mandiri dari Biro TI.', BookOpen, 'green'],
+  ]
 
   return (
-    <div>
+    <div className="rd">
       <div className="dash-hero">
-        <div>
-          <h1>Halo, {user?.full_name}</h1>
-          <p>Dashboard {user && ROLE_LABELS[user.role]} · tiket{isRequester && ' dan permintaan laptop'} Anda.</p>
-          <Link to="/submit" className="btn"><Plus size={18} aria-hidden />Tiket baru</Link>
+        <div className="who">
+          <span className="avatar" aria-hidden>{initials}</span>
+          <div>
+            <span>{greet} · {new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
+            <h1>{user?.full_name}</h1>
+            <p><b className="chip">{user && ROLE_LABELS[user.role]}</b>{user?.department && <> {user.department}</>}</p>
+            <div className="row">
+              <Link to="/submit" className="btn"><Plus size={18} aria-hidden />Buat tiket</Link>
+              {isRequester && <Link to="/laptop" className="btn ghost-light"><Laptop size={18} aria-hidden />Ajukan laptop</Link>}
+            </div>
+          </div>
         </div>
       </div>
 
-      <div className="tiles">
-        <div className="tile info"><i><Inbox size={22} aria-hidden /></i><b>{active}</b><span>Tiket aktif</span></div>
-        <div className="tile good"><i><CheckCircle2 size={22} aria-hidden /></i><b>{done}</b><span>Tiket selesai</span></div>
-        {license?.eligible && <Link to="/lisensi" className="tile info"><i><Plus size={22} aria-hidden /></i><b>{license.rows.length}</b><span>Permintaan lisensi</span></Link>}
-        {isRequester && <Link to="/laptop" className="tile warn"><i><Wrench size={22} aria-hidden /></i><b>{laptops?.length ?? 0}</b><span>Permintaan laptop</span></Link>}
+      <Announcements items={home?.announcements} />
+
+      <div className="mini">
+        <Link to="/track"><i className="blue"><Inbox size={20} aria-hidden /></i><div><b>{active}</b><span>Tiket diproses</span></div></Link>
+        <div><i className="green"><CheckCircle2 size={20} aria-hidden /></i><div><b>{done}</b><span>Tiket selesai</span></div></div>
+        {isRequester && <Link to="/laptop"><i className="amber"><Laptop size={20} aria-hidden /></i><div><b>{pendingLaptop}</b><span>Laptop menunggu keputusan</span></div></Link>}
+        {license?.eligible && <Link to="/lisensi"><i className="violet"><KeyRound size={20} aria-hidden /></i><div><b>{pendingLicense}</b><span>Lisensi menunggu</span></div></Link>}
       </div>
 
-      <section className="card">
-        <div className="row between"><h2>Tiket saya</h2><Link to="/track" className="btn sm ghost">Lacak tiket<ArrowRight size={16} aria-hidden /></Link></div>
-        <table>
-          <tbody>
-            {tickets?.length === 0 && <tr><td className="muted">Belum ada tiket.</td></tr>}
-            {tickets?.map((t) => (
-              <tr key={t.ticket_number}>
-                <td>{t.title}<div className="small muted">{t.ticket_number} · {fmtDate(t.created_at)}</div></td>
-                <td><span className={`badge s-${t.status}`}>{STATUS_LABELS[t.status] ?? t.status}</span></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+      <h2 className="dash-title">Layanan cepat</h2>
+      <div className="quick">
+        {quick.map(([to, title, text, Icon, tone]) => (
+          <Link key={to} to={to}>
+            <i className={tone}><Icon size={22} aria-hidden /></i>
+            <b>{title}</b>
+            <span>{text}</span>
+            <ArrowRight size={18} aria-hidden className="go" />
+          </Link>
+        ))}
+      </div>
 
-      {isRequester && (
+      <div className="grid g2">
         <section className="card">
-          <div className="row between"><h2>Permintaan laptop saya</h2><Link to="/laptop" className="btn sm ghost">Ajukan / detail<ArrowRight size={16} aria-hidden /></Link></div>
-          <table>
-            <tbody>
-              {laptops?.length === 0 && <tr><td className="muted">Belum ada permintaan.</td></tr>}
-              {laptops?.map((r) => (
-                <tr key={r.id}>
-                  <td>{r.request_number}<div className="small muted">{fmtDate(r.created_at)}</div></td>
-                  <td><span className="badge">{LAPTOP_STATUS_LABELS[r.status] ?? r.status}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="card-head"><h2>Tiket terbaru saya</h2><Link to="/submit" className="btn sm ghost">Tiket baru<ArrowRight size={16} aria-hidden /></Link></div>
+          {tickets?.length === 0 && <Empty icon={Ticket} text="Belum ada tiket. Ada kendala IT? Buat tiket pertama Anda." to="/submit" cta="Buat tiket" />}
+          {tickets?.slice(0, 6).map((t) => (
+            <div key={t.ticket_number} className="trow">
+              <div>
+                <b>{t.title}</b>
+                <div className="small muted">{t.ticket_number} · {fmtDate(t.created_at)}</div>
+                <div className="bar" aria-hidden><i style={{ width: `${PROGRESS[t.status] ?? 0}%` }} /></div>
+              </div>
+              <span className={`badge s-${t.status}`}>{STATUS_LABELS[t.status] ?? t.status}</span>
+            </div>
+          ))}
         </section>
-      )}
+
+        {isRequester && (
+          <section className="card">
+            <div className="card-head"><h2>Permintaan laptop saya</h2><Link to="/laptop" className="btn sm ghost">Ajukan / detail<ArrowRight size={16} aria-hidden /></Link></div>
+            {laptops?.length === 0 && <Empty icon={Laptop} text="Belum ada permintaan laptop." to="/laptop" cta="Ajukan laptop" />}
+            {laptops?.slice(0, 6).map((r) => (
+              <div key={r.id} className="trow">
+                <div><b className="mono">{r.request_number}</b><div className="small muted">{fmtDate(r.created_at)}</div></div>
+                <span className={`badge l-${r.status}`}>{LAPTOP_STATUS_LABELS[r.status] ?? r.status}</span>
+              </div>
+            ))}
+          </section>
+        )}
+      </div>
     </div>
   )
 }
