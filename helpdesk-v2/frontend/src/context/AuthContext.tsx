@@ -37,9 +37,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await apiFetch('/api/auth/logout', { method: 'POST' })
     } finally {
-      // Buang semua data akun sebelumnya dari memori, termasuk bila server tak terjangkau.
-      qc.clear()
+      // Set dulu agar tampilan langsung berubah, lalu buang data akun sebelumnya dari memori, termasuk bila server tak terjangkau.
+      // Jangan pakai qc.clear(): ia memutus useQuery('auth-me') dari cache sehingga layar tetap tampil login.
       qc.setQueryData(['auth-me'], null)
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth-me' })
     }
   }
 

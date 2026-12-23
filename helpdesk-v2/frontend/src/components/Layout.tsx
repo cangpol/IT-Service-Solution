@@ -32,8 +32,11 @@ export default function Layout() {
   const showLicense = !!useMyLicenses().data?.eligible && !!user
 
   const handleLogout = async () => {
-    await logout()
-    navigate('/')
+    try {
+      await logout()
+    } finally {
+      navigate('/')
+    }
   }
 
   if (!user) {
