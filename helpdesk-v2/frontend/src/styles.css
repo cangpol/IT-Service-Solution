@@ -627,3 +627,52 @@ fieldset.grp legend { padding: 0 10px 0 0; font: 700 13px 'Montserrat Variable',
 .card.lic { display: flex; gap: 14px; align-items: flex-start; }
 .lic-body { flex: 1; min-width: 0; }
 .lic-reason { margin: 8px 0 12px; padding: 10px 12px; border-radius: 10px; background: #f6f9fd; font-size: 13.5px; }
+
+/* Blog teknis */
+.blog-hero { display: grid; justify-items: start; gap: 8px; padding: 28px 30px; margin-bottom: 18px; border-radius: 26px; color: #fff; background: radial-gradient(420px 260px at 92% 0%, rgba(160, 215, 255, .38), transparent 70%), linear-gradient(125deg, #0a7ac8, #004f8d); box-shadow: 0 18px 40px rgba(0, 94, 166, .2); }
+.blog-hero .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; background: rgba(255, 255, 255, .2); font-size: 12.5px; font-weight: 600; }
+.blog-hero h1 { margin: 4px 0 0; color: #fff; font-size: clamp(22px, 3vw, 32px); }
+.blog-hero p { margin: 0 0 8px; color: #e3f1fd; max-width: 60ch; }
+.blog-hero .search { display: flex; align-items: center; gap: 10px; width: min(560px, 100%); padding: 0 16px; border-radius: 14px; background: #fff; color: var(--muted); }
+.blog-hero .search input { border: 0; box-shadow: none; background: transparent; padding-left: 0; color: var(--navy); }
+.bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.bgrid.one { grid-template-columns: minmax(0, 1fr); }
+.bcard { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; text-align: left; font: inherit; cursor: pointer; padding: 20px; border-radius: 20px; background: var(--card); border: 1px solid var(--border); color: var(--navy); transition: transform .15s, border-color .15s, box-shadow .15s; }
+.bcard:hover { transform: translateY(-3px); border-color: #7cbcee; box-shadow: 0 14px 28px rgba(10, 42, 102, .1); }
+.bcard h3 { margin: 0; font-size: 17px; line-height: 1.35; }
+.bcard p { margin: 0; font-size: 14px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.bmeta { display: flex; justify-content: space-between; gap: 10px; width: 100%; margin-top: auto; padding-top: 8px; font-size: 12.5px; color: var(--muted); }
+.bmeta .go { display: inline-flex; align-items: center; gap: 4px; color: var(--blue); font-weight: 700; white-space: nowrap; }
+.bcard:hover .go svg { transform: translateX(3px); }
+.bcard .go svg { transition: transform .15s; }
+.bcard.feat { width: 100%; margin-bottom: 16px; padding: 26px 28px; background: linear-gradient(135deg, #f1f8ff, #fff); border-top: 4px solid var(--blue); }
+.bcard.feat h3 { font-size: clamp(20px, 2.4vw, 26px); }
+.bcard.feat p { -webkit-line-clamp: 4; font-size: 15px; max-width: 80ch; }
+.back.plain { background: none; border: 0; padding: 0; font: inherit; font-size: 14px; cursor: pointer; margin-bottom: 14px; }
+.card.post { padding: 28px 32px; }
+.card.post h1 { margin: 10px 0 8px; font-size: clamp(24px, 3vw, 32px); line-height: 1.25; }
+.postmeta { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 20px; padding-bottom: 16px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+.postmeta span { display: inline-flex; align-items: center; gap: 5px; }
+.post-body.html h2, .post-body.html h3 { margin: 1.4em 0 .5em; }
+.post-body.html p { margin: 0 0 1em; }
+.post-body.html a { text-decoration: underline; }
+.vote { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; }
+@media (max-width: 560px) { .card.post { padding: 20px 18px; } .blog-hero { padding: 22px 20px; } .bcard.feat { padding: 20px; } }
+
+/* Spesifikasi laptop */
+.spec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.card.spec { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+.card.spec.off { opacity: .72; }
+.card.spec header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.card.spec h3 { margin: 0; font-size: 17px; }
+.card.spec ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+.card.spec li { display: flex; align-items: flex-start; gap: 10px; }
+.card.spec li svg { flex: none; margin-top: 2px; color: var(--blue); }
+.card.spec p { margin: 0; }
+.card.spec footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); }
+.card.spec .budget { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--navy); }
+.card.spec .actions .btn { display: inline-flex; align-items: center; gap: 5px; }
+.badge.ok { background: #e3f6ec; color: #136c3a; }
+.spec-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.spec-form .wide { grid-column: 1 / -1; }
+@media (max-width: 560px) { .spec-form { grid-template-columns: 1fr; } }

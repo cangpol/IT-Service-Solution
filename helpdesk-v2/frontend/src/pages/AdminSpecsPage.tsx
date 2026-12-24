@@ -1,7 +1,7 @@
 import { confirmDelete } from '../dialog'
 import { FormEvent, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { Cpu, HardDrive, Laptop, MemoryStick, Monitor, Pencil, Plus, Trash2, Wallet } from 'lucide-react'
 import { apiFetch, LaptopSpec } from '../api/client'
 import Modal from '../components/Modal'
 
@@ -55,38 +55,52 @@ export default function AdminSpecsPage() {
   return (
     <div>
       <div className="page-head">
-        <h1>Master Data Spesifikasi Laptop</h1>
+        <div><h1>Spesifikasi Laptop</h1><p className="muted small">Paket pilihan Admin saat memutuskan permintaan laptop.</p></div>
         <button className="btn" onClick={() => { setForm(EMPTY); setError(''); setOpen(true) }}><Plus size={18} aria-hidden />Tambah Spesifikasi</button>
       </div>
       {error && !open && <div className="alert error" role="alert">{error}</div>}
-      {specs?.length === 0 && <p className="muted">Belum ada spesifikasi.</p>}
-      {specs?.map((s) => (
-        <div key={s.id} className="card">
-          <div className="row between">
-            <h3 style={{ margin: 0 }}>{s.name} {!s.is_active && <span className="badge">Nonaktif</span>}</h3>
-            <span className="actions">
-              <button className="btn sm ghost" onClick={() => edit(s)}>Ubah</button>
-              <button className="btn sm ghost" onClick={() => remove(s)}>Hapus</button>
-            </span>
-          </div>
-          <p className="small" style={{ margin: '8px 0 0' }}>{[s.cpu, s.ram, s.storage, s.display, s.gpu, s.os].filter(Boolean).join(' · ')}</p>
-          {s.budget != null && <p className="small muted" style={{ margin: 0 }}>Anggaran Rp {s.budget.toLocaleString('id-ID')}</p>}
-        </div>
-      ))}
+      {specs && specs.length === 0 && (
+        <div className="card empty"><i><Laptop size={24} aria-hidden /></i><p>Belum ada spesifikasi. Tambahkan paket pertama untuk dipilih Admin.</p></div>
+      )}
+      <div className="spec-grid">
+        {specs?.map((s) => (
+          <article key={s.id} className={`card spec${s.is_active ? '' : ' off'}`}>
+            <header>
+              <h3>{s.name}</h3>
+              <span className={`badge${s.is_active ? ' ok' : ''}`}>{s.is_active ? 'Aktif' : 'Nonaktif'}</span>
+            </header>
+            <ul>
+              <li><Cpu size={16} aria-hidden /><span>{s.cpu}</span></li>
+              <li><MemoryStick size={16} aria-hidden /><span>{s.ram}</span></li>
+              <li><HardDrive size={16} aria-hidden /><span>{s.storage}</span></li>
+              <li><Monitor size={16} aria-hidden /><span>{s.display}{s.gpu ? ` · ${s.gpu}` : ''}</span></li>
+              <li><Laptop size={16} aria-hidden /><span>{s.os}</span></li>
+            </ul>
+            {s.other && <p className="small muted">{s.other}</p>}
+            <footer>
+              <span className="budget"><Wallet size={15} aria-hidden />{s.budget != null ? `Rp ${s.budget.toLocaleString('id-ID')}` : 'Tanpa anggaran'}</span>
+              <span className="actions">
+                <button className="btn sm ghost" onClick={() => edit(s)}><Pencil size={14} aria-hidden />Ubah</button>
+                <button className="btn sm ghost" onClick={() => remove(s)} aria-label={`Hapus ${s.name}`}><Trash2 size={14} aria-hidden />Hapus</button>
+              </span>
+            </footer>
+          </article>
+        ))}
+      </div>
       {open && (
         <Modal title={form.id ? 'Ubah Spesifikasi' : 'Tambah Spesifikasi'} onClose={close}>
           {error && <div className="alert error" role="alert">{error}</div>}
-          <form onSubmit={save}>
+          <form onSubmit={save} className="spec-form">
             {FIELDS.map(([key, label, max]) => (
-              <div key={key} className="field">
+              <div key={key} className={`field${key === 'name' ? ' wide' : ''}`}>
                 <label htmlFor={key}>{label}{key !== 'gpu' && ' *'}</label>
                 <input id={key} type="text" required={key !== 'gpu'} maxLength={max} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
               </div>
             ))}
-            <div className="field"><label htmlFor="other">Kelengkapan lain</label><textarea id="other" rows={3} maxLength={1000} value={form.other} onChange={(e) => setForm({ ...form, other: e.target.value })} /></div>
+            <div className="field wide"><label htmlFor="other">Kelengkapan lain</label><textarea id="other" rows={3} maxLength={1000} value={form.other} onChange={(e) => setForm({ ...form, other: e.target.value })} /></div>
             <div className="field"><label htmlFor="budget">Perkiraan anggaran (Rp)</label><input id="budget" type="number" min={0} value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} /></div>
-            <div className="field"><label className="small"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /> Bisa dipilih Admin</label></div>
-            <div className="modal-actions"><button type="button" className="btn ghost" onClick={close}>Batal</button><button className="btn">Simpan</button></div>
+            <div className="field wide"><label className="small"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /> Bisa dipilih Admin</label></div>
+            <div className="modal-actions wide"><button type="button" className="btn ghost" onClick={close}>Batal</button><button className="btn">Simpan</button></div>
           </form>
         </Modal>
       )}
