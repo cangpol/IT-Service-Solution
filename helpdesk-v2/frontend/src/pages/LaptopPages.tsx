@@ -1,7 +1,7 @@
 import { confirmDialog } from '../dialog'
 import { FormEvent, useEffect, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
-import { CheckCircle2, ClipboardCheck, Laptop, Search, Send } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, ClipboardCheck, FileSignature, Laptop, Mail, Search, Send, ShieldCheck, ShieldX } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -261,18 +261,18 @@ export function LaptopTrackPage() {
 
   return (
     <div className="narrow">
-      <p><Link to="/laptop">&larr; Permintaan laptop</Link></p>
+      <Link to="/laptop" className="back"><ArrowLeft size={16} aria-hidden />Permintaan laptop</Link>
       {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
       {!r ? (
         <>
           <form className="card" onSubmit={(e) => { e.preventDefault(); call('/api/laptop/track', auth, (res) => setR(res.request)) }}>
-            <h1>Pantau Permintaan Laptop</h1>
+            <div className="blog-hero compact in-card"><span className="chip"><Laptop size={14} aria-hidden />Permintaan Laptop</span><h1>Pantau Permintaan Laptop</h1><p>Masukkan nomor permintaan dan kode lacak dari email Anda.</p></div>
             <div className="field"><label htmlFor="number">Nomor permintaan</label><input id="number" type="text" required placeholder="LPT-2026-0001" value={number} onChange={(e) => setNumber(e.target.value)} /></div>
             <div className="field"><label htmlFor="token">Kode lacak</label><input id="token" type="text" required className="mono" value={token} onChange={(e) => setToken(e.target.value)} /></div>
-            <button className="btn">Lihat</button>
+            <button className="btn"><Search size={16} aria-hidden />Lihat</button>
           </form>
           <form className="card" onSubmit={(e) => { e.preventDefault(); call('/api/laptop/resend', { request_number: number, email }, (res) => setMsg({ type: 'success', text: res.message ?? '' })) }}>
-            <h2>Lupa kode lacak?</h2>
+            <h2><Mail size={18} aria-hidden />Lupa kode lacak?</h2>
             <p className="small muted">Isi nomor permintaan di atas, lalu email yang dipakai saat mengajukan.</p>
             <div className="field"><input type="email" required aria-label="Email pemohon" placeholder="Email pemohon" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
             <button className="btn sm ghost">Kirim Ulang Kode</button>
@@ -464,7 +464,7 @@ export function AdminLaptopDetailPage() {
 
   return (
     <div>
-      <p><Link to="/admin/laptop">&larr; Semua permintaan</Link></p>
+      <Link to="/admin/laptop" className="back"><ArrowLeft size={16} aria-hidden />Semua permintaan</Link>
       <div className="row between" style={{ marginBottom: 14 }}>
         <div>
           <StatusBadge status={r.status} />
@@ -574,20 +574,41 @@ export function LetterSettingsPage() {
     }
   }
 
+  const GROUPS: Array<[string, string[]]> = [
+    ['Penandatangan', ['signer_name', 'signer_nip', 'signer_title']],
+    ['Kop surat', ['org_name', 'unit_name', 'org_address', 'city']],
+    ['Nomor & tujuan surat', ['code', 'recipient']],
+  ]
+  const WIDE = ['signer_name', 'org_name', 'unit_name']
+  const field = (key: string) => {
+    const f = SETTING_FIELDS.find((x) => x.key === key)!
+    return (
+      <div className={`field${WIDE.includes(key) ? ' wide' : ''}`} key={key}>
+        <label htmlFor={key}>{f.label}{f.required ? ' *' : ''}</label>
+        <input id={key} type="text" required={f.required} maxLength={f.max} value={v[key] ?? ''} onChange={(e) => setV({ ...v, [key]: e.target.value })} />
+        {f.hint && <div className="small muted">{f.hint}</div>}
+      </div>
+    )
+  }
+
   return (
-    <div className="narrow">
-      <div className="card">
-        <h1>Penandatangan Surat Rekomendasi</h1>
-        <p className="muted">Identitas Kepala Biro IT dan kop surat untuk surat rekomendasi pengadaan laptop. Perubahan hanya berlaku untuk surat yang disetujui setelahnya; surat lama tetap memakai penandatangan saat disetujui.</p>
-        {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
-        <form onSubmit={save}>
-          {SETTING_FIELDS.map((s) => (
-            <div className="field" key={s.key}>
-              <label htmlFor={s.key}>{s.label}{s.required ? ' *' : ''}</label>
-              <input id={s.key} type="text" required={s.required} maxLength={s.max} value={v[s.key] ?? ''} onChange={(e) => setV({ ...v, [s.key]: e.target.value })} />
-              {s.hint && <div className="small muted">{s.hint}</div>}
-            </div>
-          ))}
+    <div className="narrow wide-narrow">
+      <div className="page-head">
+        <div>
+          <h1>Penandatangan Surat</h1>
+          <p className="muted small">Identitas Kepala Biro IT dan kop surat rekomendasi laptop. Perubahan hanya berlaku untuk surat yang disetujui setelahnya.</p>
+        </div>
+      </div>
+      {msg && <div className={`alert ${msg.type}`} role={msg.type === 'error' ? 'alert' : 'status'}>{msg.text}</div>}
+      <form onSubmit={save}>
+        {GROUPS.map(([title, keys]) => (
+          <div className="card" key={title}>
+            <h2><FileSignature size={18} aria-hidden />{title}</h2>
+            <div className="spec-form">{keys.map(field)}</div>
+          </div>
+        ))}
+        <div className="card">
+          <h2><ShieldCheck size={18} aria-hidden />Tanda tangan elektronik <span className={`badge ${data.has_signature ? 'a-active' : 'a-retired'}`}>{data.has_signature ? 'Sudah diunggah' : 'Belum diunggah'}</span></h2>
           <div className="field">
             <label htmlFor="signature">Gambar tanda tangan Kepala Biro IT (PNG/JPG, maks. 1 MB)</label>
             {data.has_signature && (
@@ -596,9 +617,9 @@ export function LetterSettingsPage() {
             <input id="signature" type="file" accept="image/png,image/jpeg" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             <div className="small muted">Gambar ini tidak dicetak di surat: otomatis diganti QR tanda tangan elektronik berlogo UPITRA dan keterangan jabatan. {data.has_signature ? 'Kosongkan bila tidak ingin mengganti.' : 'Wajib diunggah sebelum permintaan dapat disetujui.'}</div>
           </div>
-          <button className="btn">Simpan</button>
-        </form>
-      </div>
+        </div>
+        <button className="btn">Simpan Pengaturan</button>
+      </form>
     </div>
   )
 }
@@ -626,7 +647,7 @@ export function VerifyLetterPage() {
     <div className="narrow">
       {data?.valid ? (
         <div className="card verify-ok">
-          <span className="badge l-approved">Surat asli</span>
+          <span className="verify-ico ok"><ShieldCheck size={30} aria-hidden /></span><span className="badge l-approved">Surat asli</span>
           <h1 style={{ marginTop: 8 }}>Surat rekomendasi terverifikasi</h1>
           <p className="muted">Surat ini benar diterbitkan oleh {data.issuer}.</p>
           <dl className="kv">
@@ -641,7 +662,7 @@ export function VerifyLetterPage() {
         </div>
       ) : (
         <div className="card verify-bad">
-          <span className="badge l-rejected">Tidak ditemukan</span>
+          <span className="verify-ico bad"><ShieldX size={30} aria-hidden /></span><span className="badge l-rejected">Tidak ditemukan</span>
           <h1 style={{ marginTop: 8 }}>Surat tidak dapat diverifikasi</h1>
           <p>Kode <span className="mono">{code}</span> tidak terdaftar sebagai surat rekomendasi yang disetujui. Hubungi Biro Teknologi Informasi untuk konfirmasi.</p>
         </div>

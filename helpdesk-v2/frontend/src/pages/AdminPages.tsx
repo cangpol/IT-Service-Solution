@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch, fmtDate, Role, ROLE_LABELS, User } from '../api/client'
 import MfaSettings from '../components/MfaSettings'
 import Modal from '../components/Modal'
-import { KeyRound, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Activity, KeyRound, Pencil, Plus, Search, ShieldBan, Trash2, Unlock } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
 export function AdminUsersPage() {
@@ -263,19 +263,19 @@ export function AdminSecurityPage() {
       </div>
 
       <div className="card">
-        <div className="card-head"><h2>Daftar Blokir ({blocklist?.length ?? 0})</h2></div>
+        <div className="card-head"><h2><ShieldBan size={18} aria-hidden />Daftar Blokir <span className="badge">{blocklist?.length ?? 0}</span></h2></div>
         <div className="table-wrap">
           <table>
             <thead><tr><th>Jenis</th><th>Nilai</th><th>Alasan</th><th>Sejak</th><th>Aksi</th></tr></thead>
             <tbody>
-              {blocklist?.length === 0 && <tr><td colSpan={5} className="muted">Belum ada yang diblokir.</td></tr>}
+              {blocklist?.length === 0 && <tr><td colSpan={5}><div className="empty"><i><ShieldBan size={24} aria-hidden /></i><p>Belum ada yang diblokir.</p></div></td></tr>}
               {blocklist?.map((b) => (
                 <tr key={b.id}>
-                  <td><span className="badge">{BLOCK_TYPES[b.type] ?? b.type}</span></td>
+                  <td><span className={`badge blk-${b.type}`}>{BLOCK_TYPES[b.type] ?? b.type}</span></td>
                   <td className="mono" style={{ wordBreak: 'break-all' }}>{b.value}</td>
                   <td className="small">{b.reason || '-'}</td>
                   <td className="small">{b.created_at ? fmtDate(b.created_at) : '-'}</td>
-                  <td><div className="actions"><button className="btn sm ghost" onClick={async () => { if (!(await confirmDelete(`Blokir ${b.value} akan dihapus`))) return; await apiFetch(`/api/admin/blocklist/${b.id}`, { method: 'DELETE' }); await qc.invalidateQueries({ queryKey: ['admin-blocklist'] }) }}>Buka blokir</button></div></td>
+                  <td><div className="actions"><button className="btn sm ghost" onClick={async () => { if (!(await confirmDelete(`Blokir ${b.value} akan dihapus`))) return; await apiFetch(`/api/admin/blocklist/${b.id}`, { method: 'DELETE' }); await qc.invalidateQueries({ queryKey: ['admin-blocklist'] }) }}><Unlock size={14} aria-hidden />Buka blokir</button></div></td>
                 </tr>
               ))}
             </tbody>
@@ -285,14 +285,14 @@ export function AdminSecurityPage() {
 
       <div className="card">
         <div className="card-head">
-          <h2>Log Aktivitas Terbaru</h2>
-          <input type="search" aria-label="Cari log" placeholder="Cari aksi, pelaku, atau target" value={q} onChange={(e) => { setQ(e.target.value); setLimit(25) }} style={{ maxWidth: 280 }} />
+          <h2><Activity size={18} aria-hidden />Log Aktivitas Terbaru</h2>
+          <label className="search chips-search"><Search size={16} aria-hidden /><input type="search" aria-label="Cari log" placeholder="Cari aksi, pelaku, atau target" value={q} onChange={(e) => { setQ(e.target.value); setLimit(25) }} /></label>
         </div>
         <div className="table-wrap">
           <table>
             <thead><tr><th>Waktu</th><th>Pelaku</th><th>Aktivitas</th><th>Target</th></tr></thead>
             <tbody>
-              {rows.length === 0 && <tr><td colSpan={4} className="muted">Tidak ada aktivitas yang cocok.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={4}><div className="empty"><i><Activity size={24} aria-hidden /></i><p>Tidak ada aktivitas yang cocok.</p></div></td></tr>}
               {rows.slice(0, limit).map((a) => (
                 <tr key={a.id}>
                   <td className="small" style={{ whiteSpace: 'nowrap' }}>{fmtDate(a.created_at)}</td>
