@@ -39,7 +39,9 @@ export default function Layout() {
     }
   }
 
-  if (!user) {
+  // Beranda untuk semua akun, dan halaman layanan publik untuk pengelola, memakai header publik; sidebar hanya di area dashboard/kelola.
+  const publicView = !user || pathname === '/' || (isStaff && /^\/(submit|track|laptop|lisensi|verifikasi)(\/|$)/.test(pathname))
+  if (publicView) {
     return (
       <>
         <a href="#konten" className="skip">Lompat ke konten</a>
@@ -58,7 +60,15 @@ export default function Layout() {
               {showLaptop && <NavLink to="/laptop">Permintaan Laptop</NavLink>}
               {showLicense && <NavLink to="/lisensi">Lisensi</NavLink>}
               <NavLink to="/blog">Blog Teknis</NavLink>
-              <NavLink to="/login" className="btn sm ghost">Masuk</NavLink>
+              {user ? (
+                <>
+                  <NavLink to="/dashboard">Dashboard</NavLink>
+                  <NavLink to="/account">Akun</NavLink>
+                  <button className="btn sm ghost" onClick={handleLogout}><LogOut size={16} aria-hidden />Keluar</button>
+                </>
+              ) : (
+                <NavLink to="/login" className="btn sm ghost">Masuk</NavLink>
+              )}
               <Link to="/submit" className="btn sm"><Send size={16} aria-hidden />Buat Tiket</Link>
             </nav>
           </div>
@@ -88,7 +98,7 @@ export default function Layout() {
               <nav aria-label="Informasi">
                 <b>Informasi</b>
                 <Link to="/blog">Blog teknis</Link>
-                <Link to="/login">Masuk</Link>
+                <Link to={user ? '/account' : '/login'}>{user ? 'Akun saya' : 'Masuk'}</Link>
               </nav>
             </div>
             <div className="footer-bottom">© {new Date().getFullYear()} Universitas Pignatelli Triputra</div>

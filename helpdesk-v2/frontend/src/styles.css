@@ -522,3 +522,10 @@ i.violet { background: #ede9fe; color: #5b21b6; } i.green { background: #d1fae5;
 .empty i { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: #e3f1fd; color: var(--blue); }
 .empty p { margin: 4px 0 8px; color: var(--muted); max-width: 30ch; }
 @media (max-width: 640px) { .rd .dash-hero .who { flex-direction: column; align-items: flex-start; } .rd .dash-hero dl { width: 100%; } .rd .dash-hero dl > div { flex: 1; min-width: 0; } }
+
+/* Sidebar: logo dan kotak akun selalu terlihat; hanya daftar menu yang bergulir (layar pendek / zoom besar). */
+@media (min-width: 821px) {
+  .sidebar { overflow: hidden; gap: 10px; }
+  .sidebar nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .sidetop, .sideuser { flex: none; }
+}
