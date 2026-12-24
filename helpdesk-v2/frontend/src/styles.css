@@ -594,3 +594,24 @@ table.tickets td.ttl a:hover { color: var(--blue); }
 .tl { position: relative; padding: 0 0 12px 16px; margin: 0; border-left: 2px solid #cfe5f7; }
 .tl::before { content: ''; position: absolute; left: -6px; top: 3px; width: 10px; height: 10px; border-radius: 50%; background: var(--blue); }
 .tl:last-child { padding-bottom: 0; }
+
+/* Permintaan laptop */
+.who { margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; background: #f1f7fd; border: 1px solid var(--border); font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
+.who b { color: var(--navy); }
+fieldset.grp { border: 0; border-top: 1px solid var(--border); margin: 0 0 14px; padding: 12px 0 0; min-width: 0; }
+fieldset.grp legend { padding: 0 10px 0 0; font: 700 13px 'Montserrat Variable', sans-serif; color: var(--blue); text-transform: uppercase; letter-spacing: .06em; }
+.consent { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; margin-bottom: 14px; border-radius: 12px; background: #f1f7fd; border: 1px solid var(--border); }
+.consent input { margin-top: 3px; }
+.steps { display: flex; gap: 6px; list-style: none; margin: 12px 0 4px; padding: 0; }
+.steps li { flex: 1; display: grid; gap: 6px; justify-items: start; font-size: 12px; color: var(--muted); position: relative; }
+.steps li::before { content: ''; position: absolute; top: 11px; left: 26px; right: -6px; height: 2px; background: #dbe7f3; }
+.steps li:last-child::before { display: none; }
+.steps i { z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #e5edf7; color: var(--muted); font: 700 12px/1 'Montserrat Variable', sans-serif; }
+.steps li.now i { background: var(--blue); color: #fff; }
+.steps li.now { color: var(--navy); font-weight: 700; }
+.steps li.done i { background: #059669; color: #fff; }
+.steps li.done::before { background: #059669; }
+.card.empty { display: grid; justify-items: center; gap: 6px; padding: 28px 16px; text-align: center; color: var(--muted); }
+.card.empty i { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: #e3f1fd; color: var(--blue); }
+.card.empty p { margin: 4px 0 0; max-width: 32ch; }
+.filters.lap { grid-template-columns: 1fr auto; }

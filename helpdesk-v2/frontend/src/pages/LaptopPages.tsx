@@ -1,7 +1,7 @@
 import { confirmDialog } from '../dialog'
 import { FormEvent, useEffect, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
-import { Laptop } from 'lucide-react'
+import { CheckCircle2, ClipboardCheck, Laptop, Search, Send } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -21,6 +21,21 @@ function useMeta() {
 
 function StatusBadge({ status }: { status: string }) {
   return <span className={`badge l-${status}`}>{LAPTOP_STATUS_LABELS[status] ?? status}</span>
+}
+
+const STEPS = ['Diajukan', 'Diverifikasi Biro TI', 'Disetujui']
+
+/** Langkah proses permintaan; ditolak/dibatalkan ditampilkan sebagai akhir alur. */
+function Steps({ status }: { status: string }) {
+  if (status === 'rejected' || status === 'cancelled') return <p className="small muted" style={{ margin: '10px 0 0' }}>Alur dihentikan: {LAPTOP_STATUS_LABELS[status]}.</p>
+  const at = status === 'approved' ? 3 : status === 'verified' ? 2 : 1
+  return (
+    <ol className="steps" aria-label="Tahap permintaan">
+      {STEPS.map((label, i) => (
+        <li key={label} className={i + 1 < at ? 'done' : i + 1 === at ? 'now' : ''} aria-current={i + 1 === at ? 'step' : undefined}><i>{i + 1 < at || at === 3 ? <CheckCircle2 size={16} aria-hidden /> : i + 1}</i><span>{label}</span></li>
+      ))}
+    </ol>
+  )
 }
 
 function rupiah(n?: number | null) {
@@ -151,46 +166,63 @@ function RequesterLaptopPage() {
 
   return (
     <div>
-      <h1>Permintaan Laptop</h1>
+      <div className="page-head">
+        <div>
+          <h1>Permintaan Laptop</h1>
+          <p className="muted">Ajukan laptop kerja. Biro TI memverifikasi spesifikasi, lalu Admin memutuskan dan menerbitkan surat rekomendasi.</p>
+        </div>
+      </div>
       {notice && <div className="alert success" role="status">{notice}</div>}
       {error && <div className="alert error" role="alert">{error}</div>}
       <div className="split">
         <div className="card">
-          <h2>Ajukan permintaan</h2>
-          <p className="muted">Diajukan sebagai <b>{user?.full_name}</b> ({user?.email}), {labelOf(meta?.staff_types, user?.role ?? '')}.</p>
+          <div className="card-head"><h2>Ajukan permintaan</h2></div>
+          <p className="who">Diajukan sebagai <b>{user?.full_name}</b> · {user?.email} · {labelOf(meta?.staff_types, user?.role ?? '')}</p>
           <form onSubmit={submit}>
-            <div className="grid g2">
-              <div className="field"><label htmlFor="department">Unit kerja / Prodi *</label>
-                <input id="department" type="text" required maxLength={120} value={form.department} onChange={set('department')} placeholder="Contoh: Prodi Informatika" /></div>
-              <div className="field"><label htmlFor="identifier">NIP / NIDN</label>
-                <input id="identifier" type="text" maxLength={40} value={form.identifier} onChange={set('identifier')} /></div>
-            </div>
-            <div className="field"><label htmlFor="usage_type">Kebutuhan utama *</label>
-              <select id="usage_type" required value={form.usage_type} onChange={set('usage_type')}>
-                <option value="">Pilih kebutuhan...</option>
-                {meta?.usage_types.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-              </select></div>
-            <div className="field"><label htmlFor="reason">Keperluan / alasan *</label>
-              <textarea id="reason" required minLength={30} maxLength={3000} rows={6} value={form.reason} onChange={set('reason')} />
-              <div className="small muted">Jelaskan pekerjaan, aplikasi yang dipakai, dan kendala perangkat saat ini. Minimal 30 karakter ({form.reason.trim().length}/30).</div></div>
-            <div className="field"><label htmlFor="current_device">Perangkat yang dipakai sekarang</label>
-              <input id="current_device" type="text" maxLength={255} value={form.current_device} onChange={set('current_device')} /></div>
-            <div className="field"><label htmlFor="needed_by">Dibutuhkan paling lambat</label>
-              <input id="needed_by" type="date" min={today} value={form.needed_by} onChange={set('needed_by')} /></div>
-            <div className="field">
-              <label className="small"><input type="checkbox" required checked={form.privacy_consent} onChange={(e) => setForm({ ...form, privacy_consent: e.target.checked })} /> Saya menyetujui data pribadi saya diproses untuk permintaan ini sesuai UU Pelindungan Data Pribadi.</label>
-            </div>
-            <button className="btn" disabled={busy}>{busy ? 'Mengirim...' : 'Kirim Permintaan'}</button>
+            <fieldset className="grp">
+              <legend>Data pemohon</legend>
+              <div className="grid g2">
+                <div className="field"><label htmlFor="department">Unit kerja / Prodi *</label>
+                  <input id="department" type="text" required maxLength={120} value={form.department} onChange={set('department')} placeholder="Contoh: Prodi Informatika" /></div>
+                <div className="field"><label htmlFor="identifier">NIP / NIDN</label>
+                  <input id="identifier" type="text" maxLength={40} value={form.identifier} onChange={set('identifier')} /></div>
+              </div>
+            </fieldset>
+            <fieldset className="grp">
+              <legend>Kebutuhan</legend>
+              <div className="field"><label htmlFor="usage_type">Kebutuhan utama *</label>
+                <select id="usage_type" required value={form.usage_type} onChange={set('usage_type')}>
+                  <option value="">Pilih kebutuhan...</option>
+                  {meta?.usage_types.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                </select></div>
+              <div className="field"><label htmlFor="reason">Keperluan / alasan *</label>
+                <textarea id="reason" required minLength={30} maxLength={3000} rows={5} value={form.reason} onChange={set('reason')} />
+                <div className="small muted">Jelaskan pekerjaan, aplikasi yang dipakai, dan kendala perangkat saat ini. Minimal 30 karakter ({form.reason.trim().length}/30).</div></div>
+              <div className="grid g2">
+                <div className="field"><label htmlFor="current_device">Perangkat yang dipakai sekarang</label>
+                  <input id="current_device" type="text" maxLength={255} value={form.current_device} onChange={set('current_device')} /></div>
+                <div className="field"><label htmlFor="needed_by">Dibutuhkan paling lambat</label>
+                  <input id="needed_by" type="date" min={today} value={form.needed_by} onChange={set('needed_by')} /></div>
+              </div>
+            </fieldset>
+            <label className="consent small"><input type="checkbox" required checked={form.privacy_consent} onChange={(e) => setForm({ ...form, privacy_consent: e.target.checked })} /> Saya menyetujui data pribadi saya diproses untuk permintaan ini sesuai UU Pelindungan Data Pribadi.</label>
+            <button className="btn block" disabled={busy}><Send size={18} aria-hidden />{busy ? 'Mengirim...' : 'Kirim Permintaan'}</button>
           </form>
         </div>
         <section aria-labelledby="mine-title">
-          <h2 id="mine-title" style={{ marginTop: 0 }}>Permintaan saya</h2>
-          {mine?.length === 0 && <div className="card muted">Belum ada permintaan.</div>}
+          <h2 id="mine-title" className="dash-title" style={{ marginTop: 0 }}>Permintaan saya</h2>
+          {mine?.length === 0 && (
+            <div className="card empty">
+              <i><Laptop size={24} aria-hidden /></i>
+              <p>Belum ada permintaan. Isi form di samping untuk mengajukan laptop.</p>
+            </div>
+          )}
           {mine?.map((r) => (
             <div key={r.id} className="card">
               <div className="row between"><span className="mono small">{r.request_number}</span><StatusBadge status={r.status} /></div>
               <p style={{ margin: '8px 0 0' }}><b>{labelOf(meta?.usage_types, r.usage_type)}</b></p>
               <p className="small muted" style={{ margin: '2px 0 0' }}>Diajukan {fmtDate(r.created_at)}</p>
+              <Steps status={r.status} />
               {r.admin_note && <p className="small pre"><b>{r.status === 'rejected' ? 'Alasan penolakan' : 'Catatan Biro TI'}:</b> {r.admin_note}</p>}
               {r.status === 'approved' && (
                 <>
@@ -288,42 +320,54 @@ export function AdminLaptopListPage() {
     queryFn: () => apiFetch(`/api/admin/laptop?status=${encodeURIComponent(status)}&q=${encodeURIComponent(search)}`),
   })
   const c = (k: string) => data?.counts?.[k] ?? 0
+  const chips: Array<[string, string, number | null]> = [
+    ['open', 'Belum diputuskan', c('submitted') + c('verified')],
+    ['submitted', 'Menunggu verifikasi', c('submitted')],
+    ['verified', 'Menunggu keputusan', c('verified')],
+    ['approved', 'Disetujui', c('approved')],
+    ['rejected', 'Ditolak', c('rejected')],
+    ['', 'Semua', null],
+  ]
 
   return (
     <div>
-      <h1>Permintaan Laptop</h1>
-      <p className="muted">Pilih spesifikasi yang cocok dari <Link to="/admin/laptop-specs">master data</Link>, lalu setujui atau tolak.</p>
-      <div className="grid g3" style={{ marginBottom: 16 }}>
-        <button className="stat stat-btn" onClick={() => setStatus('submitted')}><b>{c('submitted')}</b><span>Menunggu verifikasi</span></button>
-        <button className="stat stat-btn" onClick={() => setStatus('verified')}><b>{c('verified')}</b><span>Menunggu keputusan</span></button>
-        <button className="stat stat-btn" onClick={() => setStatus('approved')}><b>{c('approved')}</b><span>Disetujui</span></button>
+      <div className="page-head">
+        <div>
+          <h1>Permintaan Laptop</h1>
+          <p className="muted">Pilih spesifikasi yang cocok dari <Link to="/admin/laptop-specs">master data</Link>, lalu setujui atau tolak.</p>
+        </div>
+        <Link to="/admin/laptop-specs" className="btn ghost"><ClipboardCheck size={18} aria-hidden />Spesifikasi Laptop</Link>
       </div>
-      <form className="card row" onSubmit={(e) => { e.preventDefault(); setSearch(q) }}>
-        <input type="search" placeholder="Cari nomor / nama / unit / nomor surat" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 200 }} aria-label="Cari" />
-        <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ width: 'auto' }} aria-label="Status">
-          <option value="open">Belum diputuskan</option>
-          <option value="">Semua status</option>
-          {Object.entries(LAPTOP_STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
+      <div className="chips" role="group" aria-label="Filter status">
+        {chips.map(([key, label, n]) => (
+          <button key={label} type="button" className={`chip-btn${status === key ? ' on' : ''}`} aria-pressed={status === key} onClick={() => setStatus(key)}>
+            {label}{n != null && <b>{n}</b>}
+          </button>
+        ))}
+      </div>
+      <form className="card filters lap" onSubmit={(e) => { e.preventDefault(); setSearch(q) }}>
+        <label className="search"><Search size={18} aria-hidden /><input type="search" placeholder="Cari nomor, nama, unit, atau nomor surat" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Cari" /></label>
         <button className="btn">Cari</button>
       </form>
       <div className="card">
-        <table>
-          <thead><tr><th>Nomor</th><th>Pemohon</th><th>Unit</th><th>Kebutuhan</th><th>Status</th><th>Diajukan</th></tr></thead>
-          <tbody>
-            {data && data.rows.length === 0 && <tr><td colSpan={6} className="muted">Tidak ada permintaan.</td></tr>}
-            {data?.rows.map((r) => (
-              <tr key={r.id}>
-                <td className="mono"><Link to={`/admin/laptop/${r.id}`}>{r.request_number}</Link></td>
-                <td>{r.requester_name}<br /><span className="small muted">{labelOf(meta?.staff_types, r.staff_type)}</span></td>
-                <td>{r.department}</td>
-                <td>{labelOf(meta?.usage_types, r.usage_type)}</td>
-                <td><StatusBadge status={r.status} /></td>
-                <td className="small">{fmtDate(r.created_at)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Nomor</th><th>Pemohon</th><th>Unit</th><th>Kebutuhan</th><th>Status</th><th>Diajukan</th></tr></thead>
+            <tbody>
+              {data && data.rows.length === 0 && <tr><td colSpan={6} className="muted">Tidak ada permintaan.</td></tr>}
+              {data?.rows.map((r) => (
+                <tr key={r.id}>
+                  <td className="mono nowrap"><Link to={`/admin/laptop/${r.id}`}>{r.request_number}</Link></td>
+                  <td><b>{r.requester_name}</b><div className="small muted">{labelOf(meta?.staff_types, r.staff_type)}</div></td>
+                  <td>{r.department}</td>
+                  <td>{labelOf(meta?.usage_types, r.usage_type)}</td>
+                  <td><StatusBadge status={r.status} /></td>
+                  <td className="small nowrap">{fmtDate(r.created_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   )
