@@ -553,3 +553,6 @@ i.red { background: #fee2e2; color: #991b1b; }
 .breakdowns { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 .todo.on b { background: #f59e0b; color: #fff; min-width: 26px; text-align: center; padding: 0 8px; border-radius: 99px; }
 @media (max-width: 560px) { .mini { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .mini > * { padding: 12px; gap: 10px; } .mini i { width: 36px; height: 36px; } }
+
+.sd .stack { display: grid; gap: 18px; align-content: start; }
+.sd .stack .card, .sd .split > .card { margin-bottom: 0; }

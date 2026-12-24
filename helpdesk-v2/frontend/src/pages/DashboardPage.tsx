@@ -21,12 +21,26 @@ export default function DashboardPage() {
   const { data: licenses } = useQuery({ ...get<LicenseRequest[]>('dash', '/api/admin/license'), queryKey: ['admin-license'], enabled: isAdmin })
   const recent = isTech ? mine : list
   const count = (s: string) => list?.counts[s] ?? 0
-  const tiles: Array<[string, number, string, string, LucideIcon]> = [
-    ['Tiket baru', count('open'), '/tickets?status=open', 'info', Inbox],
-    ['Sedang ditangani', count('in_progress') + count('pending'), '/tickets?status=in_progress', 'warn', Wrench],
-    ['Lewat tenggat SLA', kpi?.active_breached ?? 0, '/tickets?sla=breached', 'bad', AlarmClock],
-    ['Diperbaiki / selesai', count('resolved') + count('closed'), '/tickets?status=resolved', 'good', CheckCircle2],
-  ]
+  const myRows = mine?.rows ?? []
+  const myActive = myRows.filter((r) => !['resolved', 'closed', 'spam'].includes(r.ticket.status))
+  const myBreached = myActive.filter((r) => r.sla === 'breached').length
+  const tiles: Array<[string, number, string, string, LucideIcon]> = isTech
+    ? [
+        ['Tugas aktif saya', myActive.length, '/tickets?mine=true', 'info', Wrench],
+        ['Menunggu pelapor/vendor', myActive.filter((r) => r.ticket.status === 'pending').length, '/tickets?mine=true&status=pending', 'warn', Inbox],
+        ['Lewat tenggat SLA', myBreached, '/tickets?mine=true&sla=breached', 'bad', AlarmClock],
+        ['Selesai (diperbaiki)', myRows.length - myActive.length, '/tickets?mine=true&status=resolved', 'good', CheckCircle2],
+      ]
+    : [
+        ['Tiket baru', count('open'), '/tickets?status=open', 'info', Inbox],
+        ['Sedang ditangani', count('in_progress') + count('pending'), '/tickets?status=in_progress', 'warn', Wrench],
+        ['Lewat tenggat SLA', kpi?.active_breached ?? 0, '/tickets?sla=breached', 'bad', AlarmClock],
+        ['Diperbaiki / selesai', count('resolved') + count('closed'), '/tickets?status=resolved', 'good', CheckCircle2],
+      ]
+  const queue = (list?.rows ?? []).filter((r) => r.ticket.status === 'open' && !r.ticket.assigned_to)
+  const me = kpi?.technicians.find((t) => t.name === user?.full_name)
+  const rank = (sla: string) => (sla === 'breached' ? 0 : sla === 'at_risk' ? 1 : 2)
+  const tasks = isTech ? [...myActive].sort((a, b) => rank(a.sla) - rank(b.sla)) : (recent?.rows ?? [])
   const todo: Array<[string, number, string]> = [
     ...(isAdmin
       ? ([
@@ -34,9 +48,10 @@ export default function DashboardPage() {
           ['Permintaan lisensi belum diputuskan', licenses?.filter((l) => l.status === 'submitted').length ?? 0, '/admin/license'],
           ['Permintaan laptop belum diputuskan', (laptop?.counts.submitted ?? 0) + (laptop?.counts.verified ?? 0), '/admin/laptop'],
         ] as Array<[string, number, string]>)
-      : ([['Perbaikan menunggu persetujuan Admin', count('review'), '/tickets?status=review']] as Array<[string, number, string]>)),
-    ['Laporan Dosen yang masih aktif', list?.lecturer_open ?? 0, '/tickets?reporter_type=dosen'],
-    ['Laporan mencurigakan', list?.suspicious ?? 0, '/tickets?suspicious=true'],
+      : ([['Perbaikan saya menunggu persetujuan Admin', myRows.filter((r) => r.ticket.status === 'review').length, '/tickets?mine=true&status=review']] as Array<[string, number, string]>)),
+    ...(isAdmin
+      ? ([['Laporan Dosen yang masih aktif', list?.lecturer_open ?? 0, '/tickets?reporter_type=dosen'], ['Laporan mencurigakan', list?.suspicious ?? 0, '/tickets?suspicious=true']] as Array<[string, number, string]>)
+      : ([['Antrean tiket baru belum ditugaskan', queue.length, '/tickets?status=open']] as Array<[string, number, string]>)),
   ]
 
   const hour = Number(new Date().toLocaleTimeString('id-ID', { hour: '2-digit', hour12: false, timeZone: 'Asia/Jakarta' }).slice(0, 2))
@@ -49,7 +64,7 @@ export default function DashboardPage() {
         <div>
           <span>{greet} · {new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
           <h1>{user?.full_name}</h1>
-          <p><b className="chip">{user && ROLE_LABELS[user.role]}</b> {needAction > 0 ? `${needAction} hal menunggu tindakan.` : 'Tidak ada yang menunggu tindakan.'}</p>
+          <p><b className="chip">{user && ROLE_LABELS[user.role]}</b> {isTech ? `${myActive.length} tugas aktif${myBreached ? `, ${myBreached} lewat SLA` : ''}.` : needAction > 0 ? `${needAction} hal menunggu tindakan.` : 'Tidak ada yang menunggu tindakan.'}</p>
           <div className="row">
             <Link to="/submit" className="btn"><Plus size={18} aria-hidden />Tiket baru</Link>
             <Link to="/tickets" className="btn ghost-light">Semua tiket<ArrowRight size={16} aria-hidden /></Link>
@@ -72,9 +87,9 @@ export default function DashboardPage() {
 
       <div className="split">
         <section className="card">
-          <div className="card-head"><h2>{isTech ? 'Tugas saya' : 'Tiket terbaru'}</h2><Link to="/tickets" className="btn sm ghost">Semua tiket<ArrowRight size={16} aria-hidden /></Link></div>
-          {recent?.rows.length === 0 && <p className="muted">Belum ada tiket.</p>}
-          {recent?.rows.slice(0, 6).map(({ ticket: t, sla }) => (
+          <div className="card-head"><h2>{isTech ? 'Tugas saya (urut SLA)' : 'Tiket terbaru'}</h2><Link to={isTech ? '/tickets?mine=true' : '/tickets'} className="btn sm ghost">Semua tiket<ArrowRight size={16} aria-hidden /></Link></div>
+          {tasks.length === 0 && <p className="muted">{isTech ? 'Tidak ada tugas aktif. Ambil tiket dari antrean baru.' : 'Belum ada tiket.'}</p>}
+          {tasks.slice(0, 6).map(({ ticket: t, sla }) => (
             <div key={t.id} className="trow">
               <div>
                 <Link to={`/tickets/${t.ticket_number}`}><b>{t.title}</b></Link>
@@ -89,6 +104,21 @@ export default function DashboardPage() {
             </div>
           ))}
         </section>
+        <div className="stack">
+        {isTech && (
+          <section className="card">
+            <div className="card-head"><h2>Antrean tiket baru</h2><Link to="/tickets?status=open" className="btn sm ghost">Lihat<ArrowRight size={16} aria-hidden /></Link></div>
+            {queue.length === 0 && <p className="muted">Tidak ada tiket baru yang belum ditugaskan.</p>}
+            {queue.slice(0, 4).map(({ ticket: t }) => (
+              <div key={t.id} className="trow">
+                <div>
+                  <Link to={`/tickets/${t.ticket_number}`}><b>{t.title}</b></Link>
+                  <div className="small muted">{t.requester_name} · {fmtDate(t.created_at)}</div>
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
         <section className="card">
           <div className="card-head"><h2>Perlu tindakan</h2></div>
           {todo.map(([label, value, to]) => (
@@ -98,7 +128,20 @@ export default function DashboardPage() {
             </Link>
           ))}
         </section>
+        </div>
       </div>
+
+      {isTech && (
+        <section className="card">
+          <div className="card-head"><h2>Kinerja saya (30 hari)</h2></div>
+          <div className="roles">
+            <div><b>{me?.resolved ?? 0}</b><span>Tiket diselesaikan</span></div>
+            <div><b>{me?.resolved ? `${Math.round((me.sla_met / me.resolved) * 1000) / 10}%` : '-'}</b><span>Kepatuhan SLA</span></div>
+            <div><b>{me?.mttr_hours == null ? '-' : `${me.mttr_hours} jam`}</b><span>Rata-rata MTTR</span></div>
+            <div><b>{kpi?.sla_resolution == null ? '-' : `${kpi.sla_resolution}%`}</b><span>SLA tim</span></div>
+          </div>
+        </section>
+      )}
 
       {isSuperadmin && (
         <section className="card">
@@ -111,7 +154,7 @@ export default function DashboardPage() {
         </section>
       )}
 
-      <KpiSection />
+      {isAdmin && <KpiSection />}
     </div>
   )
 }
