@@ -1,4 +1,4 @@
-import { BookOpen } from 'lucide-react'
+import { BookOpen, CheckCircle2, Copy, Lightbulb, Send, Ticket } from 'lucide-react'
 import { FormEvent, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -94,16 +94,25 @@ export default function SubmitPage() {
   }
 
   if (created) {
+    const copy = (text: string) => navigator.clipboard?.writeText(text)
     return (
-      <div className="narrow card">
+      <div className="narrow card done-card">
+        <span className="verify-ico ok"><CheckCircle2 size={32} aria-hidden /></span>
         <h1>Tiket Anda sudah kami terima</h1>
-        <div className="alert success" role="status">
-          <div>Nomor Tiket: <b className="mono">{created.ticket_number}</b></div>
-          <div>Kode Lacak (rahasia): <b className="mono">{created.token}</b></div>
+        <p className="muted">Tim IT akan menindaklanjuti sesuai prioritas. Simpan dua data di bawah untuk memantau tiket.</p>
+        <div className="code-box">
+          <span className="small muted">Nomor tiket</span>
+          <b className="mono">{created.ticket_number}</b>
+          <button type="button" className="btn sm ghost" onClick={() => copy(created.ticket_number)}><Copy size={14} aria-hidden />Salin</button>
+        </div>
+        <div className="code-box secret">
+          <span className="small muted">Kode lacak (rahasia)</span>
+          <b className="mono">{created.token}</b>
+          <button type="button" className="btn sm ghost" onClick={() => copy(created.token)}><Copy size={14} aria-hidden />Salin</button>
         </div>
         {uploadError && <div className="alert error" role="alert">Lampiran tidak tersimpan: {uploadError} Coba lagi lewat Lacak Tiket.</div>}
-        <p className="small muted">Simpan kode lacak ini sekarang. Kode hanya ditampilkan sekali dan diperlukan untuk memantau tiket tanpa login.</p>
-        <Link to="/track" className="btn">Lacak Tiket Sekarang</Link>
+        <p className="small muted">Kode lacak hanya ditampilkan sekali dan diperlukan untuk memantau tiket tanpa login.</p>
+        <Link to="/track" className="btn"><Ticket size={16} aria-hidden />Lacak Tiket Sekarang</Link>
       </div>
     )
   }
@@ -111,13 +120,13 @@ export default function SubmitPage() {
   return (
     <div className="split">
       <div className="card">
+        <div className="blog-hero compact in-card"><span className="chip"><Send size={14} aria-hidden />Layanan IT</span><h1>Buat Tiket Pengaduan</h1><p>Ceritakan kendala Anda. Tim IT akan menindaklanjuti sesuai prioritas.</p></div>
         <Announcements items={home?.announcements} />
         <Suggestions />
-        <h1>Buat Tiket Pengaduan</h1>
-        <p className="muted">Ceritakan kendala Anda. Tim IT akan menindaklanjuti sesuai prioritas.</p>
         {error && <div className="alert error" role="alert">{error}</div>}
         {user && <div className="alert">Dikirim sebagai <b>{user.full_name}</b> ({user.email}).</div>}
         <form onSubmit={handleSubmit}>
+          <fieldset className="grp"><legend>Data pelapor</legend>
           {!user && (
             <div className="grid g2">
               <div className="field">
@@ -149,6 +158,8 @@ export default function SubmitPage() {
               <input id="submitpage-4" type="tel" value={reqPhone} onChange={(e) => setReqPhone(e.target.value)} />
             </div>
           </div>
+          </fieldset>
+          <fieldset className="grp"><legend>Detail kendala</legend>
           <div className="grid g2">
             <div className="field">
               <label htmlFor="submitpage-5">Kategori *</label>
@@ -190,6 +201,8 @@ export default function SubmitPage() {
               </select>
             </div>
           </div>
+          </fieldset>
+          <fieldset className="grp"><legend>Uraian</legend>
           <div className="field">
             <label htmlFor="submitpage-10">Judul masalah *</label>
             <input id="submitpage-10" type="text" list="contoh-kendala" required minLength={5} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Contoh: Wifi lemot di Gedung A" />
@@ -207,21 +220,32 @@ export default function SubmitPage() {
             <textarea id="submitpage-11" required minLength={10} value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
           <AttachmentInput files={files} onChange={setFiles} />
+          </fieldset>
           <div className="field">
-            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontWeight: 400 }}>
+            <label className="consent" style={{ fontWeight: 400 }}>
               <input type="checkbox" checked={privacyConsent} onChange={(e) => setPrivacyConsent(e.target.checked)} required style={{ width: 'auto', marginTop: 3 }} />
               <span>Saya menyetujui data pribadi saya diproses oleh Biro IT UPITRA untuk penanganan tiket sesuai ketentuan UU Pelindungan Data Pribadi. Alamat IP dan jenis perangkat ikut dicatat untuk mencegah penyalahgunaan.</span>
             </label>
           </div>
-          <button className="btn" disabled={submitting}>{submitting ? 'Mengirim...' : 'Kirim Tiket'}</button>
+          <button className="btn lg" disabled={submitting}><Send size={16} aria-hidden />{submitting ? 'Mengirim...' : 'Kirim Tiket'}</button>
         </form>
       </div>
-      <aside className="card">
+      <aside className="side-stack">
+      <div className="card">
+        <h3><Lightbulb size={18} aria-hidden />Tips laporan cepat</h3>
+        <ul className="tips">
+          <li>Tulis judul yang spesifik, sebut lokasi.</li>
+          <li>Jelaskan sejak kapan dan apa yang sudah dicoba.</li>
+          <li>Lampirkan foto atau tangkapan layar.</li>
+        </ul>
+      </div>
+      <div className="card">
         <h3><BookOpen size={18} aria-hidden />Panduan Populer</h3>
         {home && home.articles.length === 0 && <p className="small muted">Belum ada panduan.</p>}
         {home?.articles.map((a) => (
           <p key={a.id} className="small guide"><Link to={`/blog?id=${a.id}`}>{a.title}</Link></p>
         ))}
+      </div>
       </aside>
     </div>
   )

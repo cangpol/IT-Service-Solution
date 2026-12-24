@@ -792,3 +792,21 @@ fieldset.grp legend { padding: 0 10px 0 0; font: 700 13px 'Montserrat Variable',
 .verify-sign div { display: grid; gap: 1px; color: var(--navy); }
 .verify-sign b { font-size: 15px; }
 .verify-note { margin: 16px 0 0; padding: 10px 14px; border-radius: 12px; background: #f1f7fd; }
+
+/* Buat tiket */
+.done-card { text-align: center; display: grid; justify-items: center; gap: 10px; padding: 32px 28px; }
+.done-card h1 { margin: 4px 0 0; }
+.done-card p { margin: 0; max-width: 46ch; }
+.done-card .verify-ico { margin: 0; }
+.code-box { display: grid; gap: 4px; justify-items: center; width: min(100%, 440px); padding: 14px 18px; border-radius: 16px; background: #f1f7fd; border: 1px solid var(--border); }
+.code-box b { font-size: 22px; color: var(--navy); word-break: break-all; }
+.code-box.secret { background: #fffbeb; border-color: #f6dca0; }
+.code-box .btn { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; }
+.side-stack { display: grid; gap: 16px; align-content: start; }
+.side-stack .card { margin: 0; }
+.tips { margin: 8px 0 0; padding-left: 18px; font-size: 14px; color: var(--muted); display: grid; gap: 6px; }
+fieldset.grp { margin-bottom: 18px; }
+
+.consent input { width: auto; flex: none; }
+.in-card + .notice { margin-top: 0; }
+.card .notice { margin: 0 0 16px; }
