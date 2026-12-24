@@ -810,3 +810,18 @@ fieldset.grp { margin-bottom: 18px; }
 .consent input { width: auto; flex: none; }
 .in-card + .notice { margin-top: 0; }
 .card .notice { margin: 0 0 16px; }
+
+/* Lampiran & input file */
+.field .lbl { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; color: var(--navy); }
+.drop { position: relative; display: grid; justify-items: center; gap: 4px; padding: 20px 16px; text-align: center; border: 2px dashed #9cc4e8; border-radius: 16px; background: #f5faff; color: var(--blue); cursor: pointer; transition: background-color .15s, border-color .15s; }
+.drop:hover, .drop.over, .drop:focus-within { background: #e8f3fd; border-color: var(--blue); }
+.drop b { color: var(--navy); font-size: 14.5px; }
+.drop input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.thumbs figure { display: grid; justify-items: center; gap: 6px; }
+.thumbs figure svg { color: var(--muted); }
+.thumbs .btn { display: inline-flex; align-items: center; gap: 5px; }
+input[type="file"]::file-selector-button { margin-right: 12px; padding: 8px 14px; border: 1px solid #9cc4e8; border-radius: 10px; background: #f5faff; color: var(--blue); font: 600 13px inherit; cursor: pointer; }
+input[type="file"]::file-selector-button:hover { background: #e8f3fd; }
+.field label.drop { display: grid; justify-items: center; gap: 4px; margin: 0; font-weight: 400; }
+.field label.drop b { font-weight: 700; }
+.field label.consent { display: flex; align-items: flex-start; gap: 10px; margin: 0; font-weight: 400; }

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { FileText, Trash2, UploadCloud } from 'lucide-react'
 
 function Previews({ files, onRemove }: { files: File[]; onRemove: (i: number) => void }) {
   const urls = useMemo(() => files.map((f) => (f.type.startsWith('image/') ? URL.createObjectURL(f) : '')), [files])
@@ -8,8 +9,9 @@ function Previews({ files, onRemove }: { files: File[]; onRemove: (i: number) =>
       {files.map((f, i) => (
         <figure key={`${f.name}-${i}`}>
           {urls[i] && <img src={urls[i]} alt={f.name} />}
+          {!urls[i] && <FileText size={28} aria-hidden />}
           <figcaption className="small">{f.name} ({Math.round(f.size / 1024)} KB)</figcaption>
-          <button type="button" className="btn sm ghost" onClick={() => onRemove(i)}>Hapus</button>
+          <button type="button" className="btn sm ghost" aria-label={`Hapus ${f.name}`} onClick={() => onRemove(i)}><Trash2 size={14} aria-hidden />Hapus</button>
         </figure>
       ))}
     </div>
@@ -19,20 +21,34 @@ function Previews({ files, onRemove }: { files: File[]; onRemove: (i: number) =>
 /** `files` diisi: tampilkan pratinjau (form lapor). Tanpa `files`: unggah langsung saat dipilih. */
 export default function AttachmentInput({ onChange, files }: { onChange: (files: File[]) => void; files?: File[] }) {
   const input = useRef<HTMLInputElement>(null)
+  const [over, setOver] = useState(false)
+  const pick = (list: FileList | null) => onChange(Array.from(list ?? []))
   return (
     <div className="field">
-      <label htmlFor="files">Lampiran / foto kendala (JPG, PNG, WEBP, PDF, TXT, LOG; maks. 5 MB per file, 10 file)</label>
-      <input
-        ref={input}
-        id="files"
-        type="file"
-        multiple
-        accept=".jpg,.jpeg,.png,.webp,.pdf,.txt,.log"
-        onChange={(e) => {
-          onChange(Array.from(e.target.files ?? []))
-          if (!files) e.target.value = ''
-        }}
-      />
+      <span className="lbl" id="files-label">Lampiran / foto kendala</span>
+      <label
+        className={`drop${over ? ' over' : ''}`}
+        htmlFor="files"
+        onDragOver={(e) => { e.preventDefault(); setOver(true) }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => { e.preventDefault(); setOver(false); pick(e.dataTransfer.files) }}
+      >
+        <UploadCloud size={26} aria-hidden />
+        <b>Pilih file atau seret ke sini</b>
+        <span className="small muted">JPG, PNG, WEBP, PDF, TXT, LOG · maks. 5 MB per file, 10 file</span>
+        <input
+          ref={input}
+          id="files"
+          type="file"
+          multiple
+          aria-labelledby="files-label"
+          accept=".jpg,.jpeg,.png,.webp,.pdf,.txt,.log"
+          onChange={(e) => {
+            pick(e.target.files)
+            if (!files) e.target.value = ''
+          }}
+        />
+      </label>
       {files && files.length > 0 && (
         <Previews
           files={files}
