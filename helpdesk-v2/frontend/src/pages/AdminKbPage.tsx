@@ -1,7 +1,7 @@
 import { confirmDelete } from '../dialog'
 import { FormEvent, lazy, Suspense, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { FileText, Pencil, Plus, Trash2 } from 'lucide-react'
 import { apiFetch } from '../api/client'
 import Modal from '../components/Modal'
 
@@ -67,24 +67,24 @@ export default function AdminKbPage() {
   return (
     <div>
       <div className="page-head">
-        <h1>Kelola Blog</h1>
+        <div><h1>Kelola Blog</h1><p className="muted small">Tulis dan terbitkan artikel untuk halaman Blog Teknis.</p></div>
         <button className="btn" onClick={() => show(EMPTY)}><Plus size={18} aria-hidden />Artikel Baru</button>
       </div>
       {error && !open && <div className="alert error" role="alert">{error}</div>}
       <div className="card table-wrap">
         <table>
-          <thead><tr><th>Judul</th><th>Kategori</th><th>Status</th><th>Aksi</th></tr></thead>
+          <thead><tr><th>Artikel</th><th>Kategori</th><th>Status</th><th>Aksi</th></tr></thead>
           <tbody>
-            {articles?.length === 0 && <tr><td colSpan={4} className="muted">Belum ada artikel.</td></tr>}
+            {articles?.length === 0 && <tr><td colSpan={4}><div className="empty"><i><FileText size={24} aria-hidden /></i><p>Belum ada artikel. Buat artikel pertama Anda.</p></div></td></tr>}
             {articles?.map((a) => (
               <tr key={a.id}>
-                <td>{a.title}</td>
+                <td><b>{a.title}</b><div className="small muted clamp1">{a.excerpt}</div></td>
                 <td>{a.category}</td>
-                <td><span className="badge">{a.is_published ? 'Terbit' : 'Draf'}</span></td>
+                <td><span className={`badge ${a.is_published ? 'l-approved' : ''}`}>{a.is_published ? 'Terbit' : 'Draf'}</span></td>
                 <td>
                   <div className="actions">
-                    <button className="btn sm ghost" onClick={() => show({ ...a, body: a.body_format === 'html' ? a.body : textToHtml(a.body), body_format: 'html' })}>Ubah</button>
-                    <button className="btn sm ghost" onClick={() => handleDelete(a)}>Hapus</button>
+                    <button className="btn sm ghost" onClick={() => show({ ...a, body: a.body_format === 'html' ? a.body : textToHtml(a.body), body_format: 'html' })}><Pencil size={14} aria-hidden />Ubah</button>
+                    <button className="btn sm ghost" aria-label={`Hapus ${a.title}`} onClick={() => handleDelete(a)}><Trash2 size={14} aria-hidden /></button>
                   </div>
                 </td>
               </tr>

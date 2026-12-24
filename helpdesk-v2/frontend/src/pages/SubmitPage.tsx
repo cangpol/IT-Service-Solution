@@ -1,3 +1,4 @@
+import { BookOpen } from 'lucide-react'
 import { FormEvent, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -113,6 +114,7 @@ export default function SubmitPage() {
         <Announcements items={home?.announcements} />
         <Suggestions />
         <h1>Buat Tiket Pengaduan</h1>
+        <p className="muted">Ceritakan kendala Anda. Tim IT akan menindaklanjuti sesuai prioritas.</p>
         {error && <div className="alert error" role="alert">{error}</div>}
         {user && <div className="alert">Dikirim sebagai <b>{user.full_name}</b> ({user.email}).</div>}
         <form onSubmit={handleSubmit}>
@@ -215,9 +217,10 @@ export default function SubmitPage() {
         </form>
       </div>
       <aside className="card">
-        <h3>Panduan Populer</h3>
+        <h3><BookOpen size={18} aria-hidden />Panduan Populer</h3>
+        {home && home.articles.length === 0 && <p className="small muted">Belum ada panduan.</p>}
         {home?.articles.map((a) => (
-          <p key={a.id} className="small"><Link to={`/blog?id=${a.id}`}>{a.title}</Link></p>
+          <p key={a.id} className="small guide"><Link to={`/blog?id=${a.id}`}>{a.title}</Link></p>
         ))}
       </aside>
     </div>

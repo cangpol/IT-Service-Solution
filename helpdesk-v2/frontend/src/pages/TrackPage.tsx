@@ -1,4 +1,5 @@
 import { FormEvent, useState } from 'react'
+import { Mail, Search } from 'lucide-react'
 import { apiFetch, fmtDate, PRIORITY_LABELS, STATUS_LABELS, TYPE_LABELS, TicketBundle, uploadByToken } from '../api/client'
 import AttachmentInput from '../components/AttachmentInput'
 
@@ -245,8 +246,12 @@ export default function TrackPage() {
 
   return (
     <div className="narrow">
+      <div className="blog-hero compact">
+        <span className="chip"><Search size={14} aria-hidden />Lacak Tiket</span>
+        <h1>Pantau status tiket Anda</h1>
+        <p>Masukkan nomor tiket dan kode lacak yang dikirim ke email Anda.</p>
+      </div>
       <div className="card">
-        <h1>Lacak Tiket</h1>
         {error && <div className="alert error" role="alert">{error}</div>}
         <form onSubmit={handleLookup}>
           <div className="field">
@@ -257,12 +262,12 @@ export default function TrackPage() {
             <label htmlFor="trackpage-3">Kode lacak</label>
             <input id="trackpage-3" type="text" required className="mono" value={token} onChange={(e) => setToken(e.target.value)} />
           </div>
-          <button className="btn">Lihat Tiket</button>
+          <button className="btn"><Search size={16} aria-hidden />Lihat Tiket</button>
         </form>
       </div>
 
       <div className="card">
-        <h2>Lupa kode lacak?</h2>
+        <h2><Mail size={18} aria-hidden />Lupa kode lacak?</h2><p className="muted small">Kami kirim ulang kode ke email yang dipakai saat membuat tiket.</p>
         {resendMsg && <div className="alert success" role="status">{resendMsg}</div>}
         <form onSubmit={handleResend}>
           <div className="grid g2">

@@ -676,3 +676,51 @@ fieldset.grp legend { padding: 0 10px 0 0; font: 700 13px 'Montserrat Variable',
 .spec-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 .spec-form .wide { grid-column: 1 / -1; }
 @media (max-width: 560px) { .spec-form { grid-template-columns: 1fr; } }
+
+/* Kategori & SLA */
+.card-head h2 { display: inline-flex; align-items: center; gap: 8px; font-size: 17px; }
+.card-head h2 svg { color: var(--blue); }
+.sla-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.sla-card { display: grid; gap: 12px; align-content: start; padding: 16px; border: 1px solid var(--border); border-radius: 16px; background: #f8fbff; }
+.sla-card .badge { justify-self: start; }
+.sla-in { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+.sla-in input { width: 100%; }
+.sla-in small { font-weight: 400; }
+.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.cat { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; }
+.cat.off { opacity: .7; }
+.chips-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chips-row:empty { display: none; }
+.list-row.ann { border-left: 4px solid #60a5fa; padding-left: 12px; }
+.list-row.ann.sev-warning { border-left-color: #f59e0b; }
+.list-row.ann.sev-critical { border-left-color: #dc2626; }
+.hol { display: flex; align-items: center; gap: 12px; }
+.hol i { display: grid; place-items: center; flex: none; width: 48px; padding: 4px 0; border-radius: 12px; background: #e3f1fd; color: var(--blue); font-style: normal; font-size: 11px; font-weight: 700; text-transform: uppercase; line-height: 1.1; }
+.hol i b { font-size: 18px; }
+
+/* Aset & blog admin */
+.badge.a-active { background: #d1fae5; color: #065f46; }
+.badge.a-maintenance { background: #fef3c7; color: #92400e; }
+.badge.a-retired { background: #e5e7eb; color: #374151; }
+.chips .chips-search { display: flex; align-items: center; gap: 8px; margin-left: auto; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: #fff; color: var(--muted); min-width: 270px; }
+.chips .chips-search input { border: 0; box-shadow: none; padding-left: 0; background: transparent; }
+.clamp1 { max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.table-wrap .actions .btn { display: inline-flex; align-items: center; gap: 5px; }
+
+.avatar-sm { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: #e3f1fd; color: var(--blue); font-size: 13px; font-weight: 700; }
+.uwho { display: flex; align-items: center; gap: 12px; }
+
+/* Akun, lacak, buat tiket */
+.card h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.card h2 svg, .card h3 svg { color: var(--blue); vertical-align: -3px; margin-right: 6px; }
+.card h2 svg { margin-right: 0; }
+.card.acct { display: flex; align-items: center; gap: 18px; }
+.card.acct h1 { margin: 0 0 2px; font-size: 22px; }
+.card.acct .badge { margin-top: 8px; }
+.avatar-lg { display: grid; place-items: center; flex: none; width: 64px; height: 64px; border-radius: 50%; background: linear-gradient(135deg, #0a7ac8, #004f8d); color: #fff; font-size: 22px; font-weight: 700; }
+.blog-hero.compact { padding: 22px 26px; }
+.blog-hero.compact h1 { font-size: clamp(20px, 2.6vw, 26px); }
+.blog-hero.compact p { margin-bottom: 0; }
+.guide { padding: 8px 0; border-bottom: 1px solid var(--border); margin: 0; }
+.guide:last-child { border-bottom: 0; }
+.guide a { font-weight: 600; }

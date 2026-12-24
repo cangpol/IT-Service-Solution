@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch, fmtDate, Role, ROLE_LABELS, User } from '../api/client'
 import MfaSettings from '../components/MfaSettings'
 import Modal from '../components/Modal'
-import { Plus } from 'lucide-react'
+import { KeyRound, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
 export function AdminUsersPage() {
@@ -24,6 +24,8 @@ export function AdminUsersPage() {
   const [tempPw, setTempPw] = useState<{ email: string; password: string } | null>(null)
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
+  const [q, setQ] = useState('')
+  const [roleFilter, setRoleFilter] = useState('')
 
   // Admin biasa tidak dapat memberi/mengelola peran Admin dan Superadmin.
   const elevated: Role[] = ['admin', 'superadmin']
@@ -95,26 +97,39 @@ export function AdminUsersPage() {
     await qc.invalidateQueries({ queryKey: ['admin-users'] })
   }
 
+  const shown = users?.filter((u) => (!roleFilter || u.role === roleFilter) && `${u.full_name} ${u.email}`.toLowerCase().includes(q.trim().toLowerCase())) ?? []
+  const roleCount = (r: string) => users?.filter((u) => u.role === r).length ?? 0
+  const initials = (n: string) => n.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+
   const closeCreate = () => { setCreating(false); setError('') }
   const closeEdit = () => { setEditing(null); setError('') }
 
   return (
     <div>
       <div className="page-head">
-        <h1>Manajemen Pengguna</h1>
+        <div><h1>Pengguna</h1><p className="muted small">Kelola akun, peran, dan status akses.</p></div>
         <button className="btn" onClick={() => { setError(''); setCreating(true) }}><Plus size={18} aria-hidden />Tambah Akun</button>
       </div>
       {error && !creating && !editing && <div className="alert error" role="alert">{error}</div>}
+      <div className="chips" role="group" aria-label="Filter peran">
+        <button type="button" className={`chip-btn${roleFilter === '' ? ' on' : ''}`} onClick={() => setRoleFilter('')}>Semua<b>{users?.length ?? 0}</b></button>
+        {(Object.keys(ROLE_LABELS) as Role[]).filter((r) => roleCount(r) > 0).map((r) => (
+          <button key={r} type="button" className={`chip-btn${roleFilter === r ? ' on' : ''}`} onClick={() => setRoleFilter(r)}>{ROLE_LABELS[r]}<b>{roleCount(r)}</b></button>
+        ))}
+        <label className="search chips-search"><Search size={16} aria-hidden /><input type="search" aria-label="Cari pengguna" placeholder="Cari nama atau email" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+      </div>
       <div className="card table-wrap">
         <table>
-          <thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th>Status</th><th>Aksi</th></tr></thead>
+          <thead><tr><th>Pengguna</th><th>Peran</th><th>Status</th><th>Aksi</th></tr></thead>
           <tbody>
-            {users?.map((u) => {
+            {users && shown.length === 0 && <tr><td colSpan={4} className="muted">Tidak ada pengguna yang cocok.</td></tr>}
+            {shown.map((u) => {
               const locked = u.id === me?.id || (!isSuperadmin && elevated.includes(u.role))
               return (
                 <tr key={u.id}>
-                  <td>{u.full_name}</td>
-                  <td>{u.email}</td>
+                  <td>
+                    <div className="uwho"><span className="avatar-sm" aria-hidden>{initials(u.full_name)}</span><span><b>{u.full_name}{u.id === me?.id && <small className="muted"> (Anda)</small>}</b><div className="small muted">{u.email}</div></span></div>
+                  </td>
                   <td>
                     {locked ? (
                       <span className="badge">{ROLE_LABELS[u.role] ?? u.role}</span>
@@ -125,19 +140,19 @@ export function AdminUsersPage() {
                     )}
                   </td>
                   <td>
-                    {locked ? (u.is_active ? 'Aktif' : 'Nonaktif') : (
+                    {locked ? <span className={`badge ${u.is_active ? 'a-active' : 'a-retired'}`}>{u.is_active ? 'Aktif' : 'Nonaktif'}</span> : (
                       <label className="small"><input type="checkbox" checked={u.is_active} onChange={(e) => updateUser(u, u.role, e.target.checked)} /> Aktif</label>
                     )}
                   </td>
                   <td>
                     <div className="actions">
                       {(u.id === me?.id || !locked) && (
-                        <button className="btn sm ghost" onClick={() => { setError(''); setEditing({ id: u.id, full_name: u.full_name, identifier: u.identifier ?? '', department: u.department ?? '', phone: u.phone ?? '' }) }}>Ubah data</button>
+                        <button className="btn sm ghost" onClick={() => { setError(''); setEditing({ id: u.id, full_name: u.full_name, identifier: u.identifier ?? '', department: u.department ?? '', phone: u.phone ?? '' }) }}><Pencil size={14} aria-hidden />Ubah</button>
                       )}
                       {!locked && (
                         <>
-                          <button className="btn sm ghost" onClick={() => resetPassword(u)}>Reset password</button>
-                          <button className="btn sm ghost" onClick={() => deleteUser(u)}>Hapus</button>
+                          <button className="btn sm ghost" aria-label={`Reset password ${u.full_name}`} title="Reset password" onClick={() => resetPassword(u)}><KeyRound size={14} aria-hidden /></button>
+                          <button className="btn sm ghost" aria-label={`Hapus ${u.full_name}`} title="Hapus akun" onClick={() => deleteUser(u)}><Trash2 size={14} aria-hidden /></button>
                         </>
                       )}
                     </div>
@@ -329,20 +344,29 @@ export function AccountPage() {
     }
   }
 
+  const initials = (user?.full_name ?? '?').split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
   return (
-    <>
-    <div className="narrow card">
-      <h1>Pengaturan Akun</h1>
-      {msg && <div className="alert success" role="status">{msg}</div>}
-      {err && <div className="alert error" role="alert">{err}</div>}
-      {user?.force_password_reset && <div className="alert">Ganti password sementara Anda untuk melanjutkan.</div>}
-      <form onSubmit={handleSubmit}>
-        <div className="field"><label htmlFor="adminpages-7">Password saat ini</label><input id="adminpages-7" type="password" required autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} /></div>
-        <div className="field"><label htmlFor="adminpages-8">Password baru (minimal 10 karakter)</label><input id="adminpages-8" type="password" required minLength={10} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} /></div>
-        <button className="btn">Simpan Password</button>
-      </form>
+    <div className="narrow">
+      <div className="card acct">
+        <span className="avatar-lg" aria-hidden>{initials}</span>
+        <div>
+          <h1>{user?.full_name}</h1>
+          <div className="muted small">{user?.email}</div>
+          {user && <span className="badge">{ROLE_LABELS[user.role] ?? user.role}</span>}
+        </div>
+      </div>
+      <div className="card">
+        <h2><KeyRound size={18} aria-hidden />Ganti Password</h2>
+        {msg && <div className="alert success" role="status">{msg}</div>}
+        {err && <div className="alert error" role="alert">{err}</div>}
+        {user?.force_password_reset && <div className="alert">Ganti password sementara Anda untuk melanjutkan.</div>}
+        <form onSubmit={handleSubmit}>
+          <div className="field"><label htmlFor="adminpages-7">Password saat ini</label><input id="adminpages-7" type="password" required autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} /></div>
+          <div className="field"><label htmlFor="adminpages-8">Password baru (minimal 10 karakter)</label><input id="adminpages-8" type="password" required minLength={10} autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} /></div>
+          <button className="btn">Simpan Password</button>
+        </form>
+      </div>
+      {user && !user.force_password_reset && <MfaSettings />}
     </div>
-    {user && !user.force_password_reset && <MfaSettings />}
-    </>
   )
 }

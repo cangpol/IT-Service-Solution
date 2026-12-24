@@ -1,7 +1,7 @@
 import { confirmDelete } from '../dialog'
 import { FormEvent, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { CalendarDays, Clock, Megaphone, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
 import { apiFetch, PRIORITY_LABELS } from '../api/client'
 import Modal from '../components/Modal'
 
@@ -16,18 +16,27 @@ interface Catalog {
 
 const NEW_CATEGORY = { id: null as number | null, name: '', description: '', is_active: true, needs_approval: false }
 
-function SlaRow({ sla, onSave }: { sla: Sla; onSave: (s: Sla) => void }) {
+const span = (m: number) => (m >= 60 ? `${+(m / 60).toFixed(1)} jam` : `${m} menit`)
+const SEVERITY: Record<string, string> = { info: 'Info', warning: 'Peringatan', critical: 'Kritis' }
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+
+function SlaCard({ sla, onSave }: { sla: Sla; onSave: (s: Sla) => void }) {
   const [form, setForm] = useState(sla)
+  const dirty = form.response_minutes !== sla.response_minutes || form.resolution_minutes !== sla.resolution_minutes
   const input = (key: 'response_minutes' | 'resolution_minutes', label: string) => (
-    <input type="number" min={1} aria-label={`${label} ${sla.priority}`} value={form[key]} onChange={(e) => setForm({ ...form, [key]: Number(e.target.value) })} style={{ width: 90 }} />
+    <label className="sla-in">
+      <span>{label}</span>
+      <input type="number" min={1} value={form[key]} onChange={(e) => setForm({ ...form, [key]: Number(e.target.value) })} />
+      <small className="muted">menit · {span(form[key])}</small>
+    </label>
   )
   return (
-    <tr>
-      <td><b>{PRIORITY_LABELS[sla.priority] ?? sla.priority}</b></td>
-      <td>{input('response_minutes', 'Respons')}</td>
-      <td>{input('resolution_minutes', 'Penyelesaian')}</td>
-      <td><button className="btn sm ghost" onClick={() => onSave(form)}>Simpan</button></td>
-    </tr>
+    <div className="sla-card">
+      <span className={`badge p-${sla.priority}`}>{PRIORITY_LABELS[sla.priority] ?? sla.priority}</span>
+      {input('response_minutes', 'Respons')}
+      {input('resolution_minutes', 'Penyelesaian')}
+      <button className="btn sm" disabled={!dirty} onClick={() => onSave(form)}>Simpan</button>
+    </div>
   )
 }
 
@@ -79,55 +88,63 @@ export default function AdminCatalogPage() {
 
   return (
     <div>
-      <div className="page-head"><h1>Katalog, SLA, Pengumuman &amp; Hari Libur</h1></div>
+      <div className="page-head"><div><h1>Kategori &amp; SLA</h1><p className="muted small">Atur kategori layanan, target waktu SLA, pengumuman, dan hari libur.</p></div></div>
       {error && !open && <div className="alert error" role="alert">{error}</div>}
-      <div className="grid g2">
-        <div className="card">
-          <div className="card-head"><h2>Kategori Layanan</h2><button className="btn sm" onClick={() => { setCategory(NEW_CATEGORY); show('category') }}><Plus size={16} aria-hidden />Tambah</button></div>
+
+      <div className="card">
+        <div className="card-head"><h2><Clock size={18} aria-hidden />Kebijakan SLA</h2><span className="small muted">Menit jam kerja · berlaku untuk tiket baru</span></div>
+        <div className="sla-grid">
+          {data?.sla.map((s) => <SlaCard key={s.priority} sla={s} onSave={(v) => send('/api/admin/sla', 'POST', v)} />)}
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-head"><h2><Tags size={18} aria-hidden />Kategori Layanan</h2><button className="btn sm" onClick={() => { setCategory(NEW_CATEGORY); show('category') }}><Plus size={16} aria-hidden />Tambah</button></div>
+        {data?.categories.length === 0 && <p className="muted small">Belum ada kategori.</p>}
+        <div className="cat-grid">
           {data?.categories.map((c) => (
-            <div key={c.id} className="list-row">
-              <span><b>{c.name}</b> {!c.is_active && <span className="badge">Nonaktif</span>} {c.needs_approval && <span className="badge s-review">Perlu persetujuan</span>}<div className="muted small">{c.description || '-'}</div></span>
+            <div key={c.id} className={`cat${c.is_active ? '' : ' off'}`}>
+              <div>
+                <b>{c.name}</b>
+                <div className="muted small">{c.description || 'Tanpa deskripsi'}</div>
+                <div className="chips-row">
+                  {!c.is_active && <span className="badge">Nonaktif</span>}
+                  {c.needs_approval && <span className="badge s-review">Perlu persetujuan</span>}
+                </div>
+              </div>
               <span className="actions">
-                <button className="btn sm ghost" onClick={() => { setCategory({ ...c, description: c.description ?? '' }); show('category') }}>Ubah</button>
-                <button className="btn sm ghost" onClick={() => remove(`/api/admin/categories/${c.id}`, `kategori "${c.name}"`)}>Hapus</button>
+                <button className="btn sm ghost" aria-label={`Ubah ${c.name}`} onClick={() => { setCategory({ ...c, description: c.description ?? '' }); show('category') }}><Pencil size={14} aria-hidden /></button>
+                <button className="btn sm ghost" aria-label={`Hapus ${c.name}`} onClick={() => remove(`/api/admin/categories/${c.id}`, `kategori "${c.name}"`)}><Trash2 size={14} aria-hidden /></button>
               </span>
             </div>
           ))}
-        </div>
-
-        <div className="card">
-          <div className="card-head"><h2>Kebijakan SLA (menit jam kerja)</h2></div>
-          <table>
-            <thead><tr><th>Prioritas</th><th>Respons</th><th>Penyelesaian</th><th></th></tr></thead>
-            <tbody>
-              {data?.sla.map((s) => <SlaRow key={s.priority} sla={s} onSave={(v) => send('/api/admin/sla', 'POST', v)} />)}
-            </tbody>
-          </table>
-          <p className="small muted">Berlaku untuk tiket baru.</p>
         </div>
       </div>
 
       <div className="grid g2">
         <div className="card">
-          <div className="card-head"><h2>Pengumuman Layanan</h2><button className="btn sm" onClick={() => show('announcement')}><Plus size={16} aria-hidden />Tambah</button></div>
+          <div className="card-head"><h2><Megaphone size={18} aria-hidden />Pengumuman Layanan</h2><button className="btn sm" onClick={() => show('announcement')}><Plus size={16} aria-hidden />Tambah</button></div>
           {data?.announcements.length === 0 && <p className="muted small">Belum ada pengumuman.</p>}
           {data?.announcements.map((a) => (
-            <div key={a.id} className="list-row">
-              <div><b>{a.title}</b> <span className="badge">{a.severity}</span><div className="muted small">{a.message}</div></div>
-              <button className="btn sm ghost" onClick={() => remove(`/api/admin/announcements/${a.id}`, `pengumuman "${a.title}"`)}>Hapus</button>
+            <div key={a.id} className={`list-row ann sev-${a.severity}`}>
+              <div><b>{a.title}</b> <span className="badge">{SEVERITY[a.severity] ?? a.severity}</span><div className="muted small">{a.message}</div></div>
+              <button className="btn sm ghost" aria-label={`Hapus ${a.title}`} onClick={() => remove(`/api/admin/announcements/${a.id}`, `pengumuman "${a.title}"`)}><Trash2 size={14} aria-hidden /></button>
             </div>
           ))}
         </div>
 
         <div className="card">
-          <div className="card-head"><h2>Kalender Hari Libur Nasional</h2><button className="btn sm" onClick={() => show('holiday')}><Plus size={16} aria-hidden />Tambah</button></div>
+          <div className="card-head"><h2><CalendarDays size={18} aria-hidden />Hari Libur Nasional</h2><button className="btn sm" onClick={() => show('holiday')}><Plus size={16} aria-hidden />Tambah</button></div>
           {data?.holidays.length === 0 && <p className="muted small">Belum ada hari libur.</p>}
-          {data?.holidays.map((h) => (
-            <div key={h.id} className="list-row">
-              <span><b className="mono">{h.holiday_date}</b> — {h.name}</span>
-              <button className="btn sm ghost" onClick={() => remove(`/api/admin/holidays/${h.id}`, `hari libur ${h.name}`)}>Hapus</button>
-            </div>
-          ))}
+          {data?.holidays.map((h) => {
+            const d = new Date(h.holiday_date + 'T00:00:00')
+            return (
+              <div key={h.id} className="list-row">
+                <span className="hol"><i><b>{d.getDate()}</b>{MONTHS[d.getMonth()]}</i><span>{h.name}<small className="muted"> {d.getFullYear()}</small></span></span>
+                <button className="btn sm ghost" aria-label={`Hapus ${h.name}`} onClick={() => remove(`/api/admin/holidays/${h.id}`, `hari libur ${h.name}`)}><Trash2 size={14} aria-hidden /></button>
+              </div>
+            )
+          })}
         </div>
       </div>
 

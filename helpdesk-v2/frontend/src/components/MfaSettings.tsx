@@ -1,5 +1,6 @@
 import { FormEvent, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { ShieldCheck } from 'lucide-react'
 import { apiFetch } from '../api/client'
 
 export default function MfaSettings() {
@@ -36,8 +37,8 @@ export default function MfaSettings() {
   if (!data) return null
 
   return (
-    <div className="narrow card" style={{ marginTop: 16 }}>
-      <h2>Verifikasi Dua Langkah (MFA)</h2>
+    <div className="card">
+      <h2><ShieldCheck size={18} aria-hidden />Verifikasi Dua Langkah (MFA) <span className={`badge ${data.enabled ? 'a-active' : 'a-retired'}`}>{data.enabled ? 'Aktif' : 'Belum aktif'}</span></h2>
       <p className="muted">
         {data.enabled
           ? 'Aktif. Login meminta kode dari aplikasi autentikator.'
