@@ -2,29 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { AlarmClock, ArrowRight, BookOpen, CheckCircle2, Inbox, KeyRound, Laptop, LucideIcon, Plus, Search, Send, Ticket, Wrench } from 'lucide-react'
 import Announcements from '../components/Announcements'
-import { Announcement, apiFetch, CountRow, fmtDate, KpiReport, LAPTOP_STATUS_LABELS, ROLE_LABELS, STATUS_LABELS, TicketList, User } from '../api/client'
+import { Announcement, apiFetch, SLA_LABELS, fmtDate, KpiReport, LAPTOP_STATUS_LABELS, ROLE_LABELS, STATUS_LABELS, TicketList, User } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import { KpiSection } from './ReportsPage'
 import { LicenseRequest, useMyLicenses } from './LicensePages'
 
 const get = <T,>(key: string, path: string) => ({ queryKey: [key, path], queryFn: () => apiFetch<T>(path) })
-
-function Bars({ title, rows, labels }: { title: string; rows: CountRow[]; labels?: Record<string, string> }) {
-  const max = Math.max(1, ...rows.map((r) => r.total))
-  return (
-    <section className="card">
-      <h2>{title}</h2>
-      {rows.length === 0 && <p className="muted">Belum ada data.</p>}
-      {rows.slice(0, 6).map((r) => (
-        <div key={r.label} className="hbar">
-          <span>{labels?.[r.label] ?? r.label}</span>
-          <div><i style={{ width: `${(r.total / max) * 100}%` }} /></div>
-          <b>{r.total}</b>
-        </div>
-      ))}
-    </section>
-  )
-}
 
 export default function DashboardPage() {
   const { user, isAdmin, isSuperadmin } = useAuth()
@@ -56,14 +39,21 @@ export default function DashboardPage() {
     ['Laporan mencurigakan', list?.suspicious ?? 0, '/tickets?suspicious=true'],
   ]
 
+  const hour = Number(new Date().toLocaleTimeString('id-ID', { hour: '2-digit', hour12: false, timeZone: 'Asia/Jakarta' }).slice(0, 2))
+  const greet = hour < 11 ? 'Selamat pagi' : hour < 15 ? 'Selamat siang' : hour < 19 ? 'Selamat sore' : 'Selamat malam'
+  const needAction = todo.reduce((n, [, v]) => n + v, 0)
+
   return (
-    <div>
+    <div className="sd">
       <div className="dash-hero">
         <div>
-          <span>{new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
-          <h1>Halo, {user?.full_name}</h1>
-          <p>Dashboard {user && ROLE_LABELS[user.role]} · ringkasan layanan IT kampus hari ini.</p>
-          <Link to="/submit" className="btn"><Plus size={18} aria-hidden />Tiket baru</Link>
+          <span>{greet} · {new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
+          <h1>{user?.full_name}</h1>
+          <p><b className="chip">{user && ROLE_LABELS[user.role]}</b> {needAction > 0 ? `${needAction} hal menunggu tindakan.` : 'Tidak ada yang menunggu tindakan.'}</p>
+          <div className="row">
+            <Link to="/submit" className="btn"><Plus size={18} aria-hidden />Tiket baru</Link>
+            <Link to="/tickets" className="btn ghost-light">Semua tiket<ArrowRight size={16} aria-hidden /></Link>
+          </div>
         </div>
         <dl>
           <div><dt>SLA penyelesaian (30 hari)</dt><dd>{kpi?.sla_resolution == null ? '-' : `${kpi.sla_resolution}%`}</dd></div>
@@ -71,33 +61,36 @@ export default function DashboardPage() {
         </dl>
       </div>
 
-      <div className="tiles">
+      <div className="mini">
         {tiles.map(([label, value, to, tone, Icon]) => (
-          <Link key={label} to={to} className={`tile ${tone}`}>
-            <i><Icon size={22} aria-hidden /></i>
-            <b>{value}</b>
-            <span>{label}</span>
+          <Link key={label} to={to}>
+            <i className={{ info: 'blue', warn: 'amber', bad: 'red', good: 'green' }[tone]}><Icon size={20} aria-hidden /></i>
+            <div><b>{value}</b><span>{label}</span></div>
           </Link>
         ))}
       </div>
 
       <div className="split">
         <section className="card">
-          <div className="row between"><h2>{isTech ? 'Tugas saya' : 'Tiket terbaru'}</h2><Link to="/tickets" className="btn sm ghost">Semua tiket<ArrowRight size={16} aria-hidden /></Link></div>
-          <table>
-            <tbody>
-              {recent?.rows.length === 0 && <tr><td className="muted">Belum ada tiket.</td></tr>}
-              {recent?.rows.slice(0, 7).map(({ ticket: t }) => (
-                <tr key={t.id}>
-                  <td><Link to={`/tickets/${t.ticket_number}`}>{t.title}</Link><div className="small muted">{t.requester_name} · {fmtDate(t.created_at)}</div>{t.submit_ip && <div className="small muted">{t.device_name ?? 'Perangkat tidak tercatat'} · IP {t.submit_ip}</div>}</td>
-                  <td><span className={`badge s-${t.status}`}>{STATUS_LABELS[t.status] ?? t.status}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="card-head"><h2>{isTech ? 'Tugas saya' : 'Tiket terbaru'}</h2><Link to="/tickets" className="btn sm ghost">Semua tiket<ArrowRight size={16} aria-hidden /></Link></div>
+          {recent?.rows.length === 0 && <p className="muted">Belum ada tiket.</p>}
+          {recent?.rows.slice(0, 6).map(({ ticket: t, sla }) => (
+            <div key={t.id} className="trow">
+              <div>
+                <Link to={`/tickets/${t.ticket_number}`}><b>{t.title}</b></Link>
+                <div className="small muted">{t.ticket_number} · {t.requester_name} · {fmtDate(t.created_at)}</div>
+                {t.submit_ip && <div className="small muted">{t.device_name ?? 'Perangkat tidak tercatat'} · IP {t.submit_ip}</div>}
+              </div>
+              <div className="tags">
+                <span className={`badge s-${t.status}`}>{STATUS_LABELS[t.status] ?? t.status}</span>
+                {(sla === 'breached' || sla === 'at_risk') && <span className={`badge sla-${sla}`}>{SLA_LABELS[sla]}</span>}
+                {t.suspicious && <span className="badge s-spam">Mencurigakan</span>}
+              </div>
+            </div>
+          ))}
         </section>
         <section className="card">
-          <h2>Perlu tindakan</h2>
+          <div className="card-head"><h2>Perlu tindakan</h2></div>
           {todo.map(([label, value, to]) => (
             <Link key={label} to={to} className={`todo ${value ? 'on' : ''}`}>
               <span>{label}</span>
@@ -108,7 +101,14 @@ export default function DashboardPage() {
       </div>
 
       {isSuperadmin && (
-        <Bars title="Pengguna per peran" labels={ROLE_LABELS} rows={Object.keys(ROLE_LABELS).map((r) => ({ label: r, total: users?.filter((u) => u.role === r).length ?? 0 }))} />
+        <section className="card">
+          <div className="card-head"><h2>Pengguna per peran</h2><Link to="/admin/users" className="btn sm ghost">Kelola<ArrowRight size={16} aria-hidden /></Link></div>
+          <div className="roles">
+            {Object.keys(ROLE_LABELS).map((r) => (
+              <div key={r}><b>{users?.filter((u) => u.role === r).length ?? 0}</b><span>{ROLE_LABELS[r as keyof typeof ROLE_LABELS]}</span></div>
+            ))}
+          </div>
+        </section>
       )}
 
       <KpiSection />

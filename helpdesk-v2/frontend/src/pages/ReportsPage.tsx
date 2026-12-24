@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { apiFetch, CountRow, KpiReport, PRIORITY_LABELS, STATUS_LABELS, TYPE_LABELS } from '../api/client'
+import { apiFetch, CountRow, KpiReport, PRIORITY_LABELS, TYPE_LABELS } from '../api/client'
 
 const daysAgo = (n: number) => new Date(Date.now() + 7 * 3600e3 - n * 86400e3).toISOString().slice(0, 10)
 
@@ -11,9 +11,9 @@ function Breakdown({ title, rows, labels }: { title: string; rows: CountRow[]; l
       <h2>{title}</h2>
       {rows.length === 0 && <p className="muted">Tidak ada data.</p>}
       {rows.map((r) => (
-        <div key={r.label} className="barrow">
+        <div key={r.label} className="hbar">
           <span>{labels?.[r.label] ?? r.label}</span>
-          <progress max={max} value={r.total} />
+          <div><i style={{ width: `${(r.total / max) * 100}%` }} /></div>
           <b>{r.total}</b>
         </div>
       ))}
@@ -50,7 +50,7 @@ export function KpiSection() {
     <section>
       <div className="row between" style={{ marginBottom: 14 }}>
         <div>
-          <h2 style={{ margin: 0 }}>Laporan KPI Layanan &amp; Infrastruktur IT</h2>
+          <h2 className="dash-title" style={{ margin: 0 }}>Laporan KPI Layanan &amp; Infrastruktur IT</h2>
           <p className="small muted" style={{ margin: 0 }}>Periode {from} s.d. {to}</p>
         </div>
         <div className="row no-print">
@@ -62,7 +62,7 @@ export function KpiSection() {
       </div>
       {error && <div className="alert error" role="alert">{error.message}</div>}
 
-      <div className="grid g3" style={{ marginBottom: 16 }}>
+      <div className="kpi-stats">
         {stats.map(([value, label]) => <div key={label} className="stat"><b>{value}</b><span>{label}</span></div>)}
       </div>
 
@@ -85,8 +85,7 @@ export function KpiSection() {
               </tbody>
             </table>
           </div>
-          <div className="grid g2">
-            <Breakdown title="Per status" rows={data.by_status} labels={STATUS_LABELS} />
+          <div className="grid g3 breakdowns">
             <Breakdown title="Per kategori" rows={data.by_category} />
             <Breakdown title="Hotspot lokasi kampus" rows={data.by_location} />
             <Breakdown title="Aset IT paling bermasalah" rows={data.by_asset} />
