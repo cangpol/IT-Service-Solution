@@ -615,3 +615,15 @@ fieldset.grp legend { padding: 0 10px 0 0; font: 700 13px 'Montserrat Variable',
 .card.empty i { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: #e3f1fd; color: var(--blue); }
 .card.empty p { margin: 4px 0 0; max-width: 32ch; }
 .filters.lap { grid-template-columns: 1fr auto; }
+
+/* Permintaan lisensi */
+.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.picks label { position: relative; display: flex; align-items: center; gap: 10px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 14px; background: #fff; cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--navy); transition: border-color .15s, background-color .15s; }
+.picks label:hover { border-color: #7cbcee; }
+.picks label.on { border-color: var(--blue); background: #eaf5ff; box-shadow: 0 0 0 2px rgba(10, 122, 200, .15); }
+.picks input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.picks label:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+.picks i, .lic-ic { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 12px; background: #e3f1fd; color: var(--blue); }
+.card.lic { display: flex; gap: 14px; align-items: flex-start; }
+.lic-body { flex: 1; min-width: 0; }
+.lic-reason { margin: 8px 0 12px; padding: 10px 12px; border-radius: 10px; background: #f6f9fd; font-size: 13.5px; }
