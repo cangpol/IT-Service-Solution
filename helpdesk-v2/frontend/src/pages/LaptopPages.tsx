@@ -648,18 +648,25 @@ export function VerifyLetterPage() {
     <div className="narrow">
       {data?.valid ? (
         <div className="card verify-ok">
-          <span className="verify-ico ok"><ShieldCheck size={30} aria-hidden /></span><span className="badge l-approved">Surat asli</span>
-          <h1 style={{ marginTop: 8 }}>Surat rekomendasi terverifikasi</h1>
-          <p className="muted">Surat ini benar diterbitkan oleh {data.issuer}.</p>
+          <div className="verify-top">
+            <span className="verify-ico ok"><ShieldCheck size={30} aria-hidden /></span>
+            <div>
+              <span className="badge l-approved">Surat asli</span>
+              <h1>Surat rekomendasi terverifikasi</h1>
+              <p className="muted small">Surat ini benar diterbitkan oleh {data.issuer}.</p>
+            </div>
+          </div>
+          <div className="verify-number"><span className="small muted">Nomor surat</span><b className="mono">{data.letter_number}</b><span className="small muted">{data.letter_date}</span></div>
           <dl className="kv">
-            <dt>Nomor surat</dt><dd className="mono">{data.letter_number}</dd>
-            <dt>Tanggal</dt><dd>{data.letter_date}</dd>
             <dt>Pemohon</dt><dd>{data.requester_name}</dd>
             <dt>Unit / Prodi</dt><dd>{data.department}</dd>
             <dt>Spesifikasi minimum</dt><dd>{data.spec_summary}</dd>
-            <dt>Ditandatangani</dt><dd>{data.signer_name}<br /><span className="small muted">{data.signer_title}</span></dd>
           </dl>
-          <p className="small muted" style={{ marginTop: 12 }}>Pastikan isi surat yang Anda terima sama dengan data di atas. Bila berbeda, surat tersebut tidak sah.</p>
+          <div className="verify-sign">
+            <FileSignature size={20} aria-hidden />
+            <div><span className="small muted">Ditandatangani secara elektronik oleh</span><b>{data.signer_name}</b><span className="small muted">{data.signer_title}</span></div>
+          </div>
+          <p className="small muted verify-note">Pastikan isi surat yang Anda terima sama dengan data di atas. Bila berbeda, surat tersebut tidak sah.</p>
         </div>
       ) : (
         <div className="card verify-bad">

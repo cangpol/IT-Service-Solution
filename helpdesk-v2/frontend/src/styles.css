@@ -779,3 +779,16 @@ fieldset.grp legend { padding: 0 10px 0 0; font: 700 13px 'Montserrat Variable',
 .lap-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
 .btn.ghost.danger { color: #b91c1c; border-color: #f3c0c0; }
 @media (max-width: 900px) { .lap-split { grid-template-columns: minmax(0, 1fr); } .lap-actions { justify-content: stretch; } .lap-actions .btn { flex: 1; justify-content: center; } }
+
+/* Verifikasi surat asli */
+.card.verify-ok { border-top: 5px solid #059669; padding: 26px 28px; }
+.verify-top { display: flex; align-items: flex-start; gap: 16px; }
+.verify-top .verify-ico { flex: none; margin: 0; }
+.verify-top h1 { margin: 6px 0 4px; font-size: clamp(20px, 3vw, 26px); }
+.verify-top p { margin: 0; }
+.verify-number { display: grid; gap: 2px; margin: 20px 0; padding: 14px 18px; border-radius: 16px; background: #ecfdf5; border: 1px solid #a7f3d0; }
+.verify-number b { font-size: 20px; color: #065f46; word-break: break-all; }
+.verify-sign { display: flex; align-items: flex-start; gap: 12px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--blue); }
+.verify-sign div { display: grid; gap: 1px; color: var(--navy); }
+.verify-sign b { font-size: 15px; }
+.verify-note { margin: 16px 0 0; padding: 10px 14px; border-radius: 12px; background: #f1f7fd; }
