@@ -2,6 +2,7 @@ import { confirmDialog } from '../dialog'
 import { FormEvent, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
+import { ArrowLeft, Paperclip } from 'lucide-react'
 import { apiFetch, apiUpload, fmtDate, PRIORITY_LABELS, SLA_LABELS, STATUS_LABELS, TicketBundle, TYPE_LABELS } from '../api/client'
 import AttachmentInput from '../components/AttachmentInput'
 import { useAuth } from '../context/AuthContext'
@@ -135,7 +136,7 @@ export default function TicketDetailPage() {
 
   return (
     <div>
-      <p><Link to="/tickets" className="small">← Semua tiket</Link></p>
+      <p><Link to="/tickets" className="back"><ArrowLeft size={16} aria-hidden />Semua tiket</Link></p>
       {err && <div className="alert error" role="alert">{err}</div>}
       {msg && <div className="alert success" role="status">{msg}</div>}
 
@@ -149,26 +150,25 @@ export default function TicketDetailPage() {
               </div>
               <div className="row">
                 <span className={`badge s-${t.status}`}>{STATUS_LABELS[t.status] || t.status}</span>
-                <span className="badge">{PRIORITY_LABELS[t.priority] || t.priority}</span>
-                <span className="badge">SLA: {SLA_LABELS[bundle.sla] ?? bundle.sla}</span>
+                <span className={`badge p-${t.priority}`}>Prioritas {PRIORITY_LABELS[t.priority] || t.priority}</span>
+                <span className={`badge sla-${bundle.sla}`}>SLA: {SLA_LABELS[bundle.sla] ?? bundle.sla}</span>
               </div>
             </div>
             <p style={{ whiteSpace: 'pre-wrap' }}>{t.description}</p>
             {bundle.attachments.length > 0 && (
-              <div className="small">
-                <b>Lampiran:</b>{' '}
+              <div className="files">
                 {bundle.attachments.map((a) => (
-                  <a key={a.id} href={`/api/files/${a.id}`} style={{ marginRight: 10 }}>{a.original_name}</a>
+                  <a key={a.id} href={`/api/files/${a.id}`}><Paperclip size={14} aria-hidden />{a.original_name}</a>
                 ))}
               </div>
             )}
+            {t.status !== 'closed' && t.status !== 'spam' && (
+              <details className="fold-in">
+                <summary>Tambah lampiran</summary>
+                <AttachmentInput onChange={handleUpload} />
+              </details>
+            )}
           </div>
-
-          {t.status !== 'closed' && t.status !== 'spam' && (
-            <div className="card">
-              <AttachmentInput onChange={handleUpload} />
-            </div>
-          )}
 
           <div className="card">
             <h2>Percakapan</h2>
@@ -200,14 +200,16 @@ export default function TicketDetailPage() {
         <aside>
           <div className="card">
             <h3>Detail</h3>
-            <p className="small"><b>Jenis:</b> {TYPE_LABELS[t.ticket_type] ?? t.ticket_type}</p>
-            {t.approval_status !== 'not_required' && <p className="small"><b>Persetujuan:</b> {t.approval_status}</p>}
-            {bundle.asset && <p className="small"><b>Aset IT:</b> [{bundle.asset.asset_tag}] {bundle.asset.name}</p>}
-            {bundle.problem && <p className="small"><b>Problem:</b> {bundle.problem.problem_number}</p>}
-            <p className="small"><b>Pelapor:</b> {t.requester_name}</p>
-            <p className="small"><b>Lokasi:</b> {t.location || '-'}</p>
-            <p className="small"><b>Dibuat:</b> {fmtDate(t.created_at)}</p>
-            <p className="small"><b>Target Selesai:</b> {fmtDate(t.resolution_due_at)}</p>
+            <dl className="kv">
+              <dt>Jenis</dt><dd>{TYPE_LABELS[t.ticket_type] ?? t.ticket_type}</dd>
+              {t.approval_status !== 'not_required' && <><dt>Persetujuan</dt><dd>{t.approval_status}</dd></>}
+              {bundle.asset && <><dt>Aset IT</dt><dd>[{bundle.asset.asset_tag}] {bundle.asset.name}</dd></>}
+              {bundle.problem && <><dt>Problem</dt><dd>{bundle.problem.problem_number}</dd></>}
+              <dt>Pelapor</dt><dd>{t.requester_name}</dd>
+              <dt>Lokasi</dt><dd>{t.location || '-'}</dd>
+              <dt>Dibuat</dt><dd>{fmtDate(t.created_at)}</dd>
+              <dt>Target selesai</dt><dd>{fmtDate(t.resolution_due_at)}</dd>
+            </dl>
           </div>
 
           {t.status === 'review' && (
@@ -269,8 +271,8 @@ export default function TicketDetailPage() {
                 </div>
               )}
 
-              <div className="card">
-                <h3>Problem Management (RCA)</h3>
+              <details className="card fold">
+                <summary>Problem Management (RCA)</summary>
                 {bundle.problem?.workaround && (
                   <div className="alert small"><b>Workaround (KEDB):</b> {bundle.problem.workaround}</div>
                 )}
@@ -283,11 +285,11 @@ export default function TicketDetailPage() {
                   </div>
                   <button className="btn sm ghost block">Simpan Tautan Problem</button>
                 </form>
-              </div>
+              </details>
 
-              <div className="card">
-                <h3>Tinjau Spam</h3>
-                <dl className="small">
+              <details className="card fold">
+                <summary>Tinjau Spam &amp; sumber laporan</summary>
+                <dl className="kv">
                   <dt>Alamat IP</dt><dd className="mono">{bundle.source?.ip ?? '-'}</dd>
                   <dt>Perangkat</dt><dd>{bundle.source?.device_name ?? '-'}</dd>
                   <dt>ID perangkat</dt><dd className="mono" style={{ overflowWrap: 'anywhere' }}>{bundle.source?.device_id ?? '-'}</dd>
@@ -298,12 +300,12 @@ export default function TicketDetailPage() {
                   <button className="btn sm ghost" onClick={() => handleSpam('clear')}>Tandai Sah</button>
                   <button className="btn sm" onClick={() => handleSpam('spam')}>Tandai Spam</button>
                 </div>
-              </div>
+              </details>
 
           <div className="card">
             <h3>Riwayat</h3>
             {bundle.events.map((ev) => (
-              <div key={ev.id} className="small" style={{ marginBottom: 8 }}>
+              <div key={ev.id} className="small tl">
                 <b>{ev.detail || ev.event}</b>
                 <div className="muted">{ev.actor_name} · {fmtDate(ev.created_at)}</div>
               </div>
