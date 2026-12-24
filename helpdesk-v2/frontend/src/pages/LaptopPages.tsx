@@ -465,55 +465,56 @@ export function AdminLaptopDetailPage() {
   return (
     <div>
       <Link to="/admin/laptop" className="back"><ArrowLeft size={16} aria-hidden />Semua permintaan</Link>
-      <div className="row between" style={{ marginBottom: 14 }}>
-        <div>
-          <StatusBadge status={r.status} />
-          <h1 style={{ margin: '6px 0 0' }}>Permintaan {r.request_number}</h1>
-          <p className="muted" style={{ margin: 0 }}>Diajukan {fmtDate(r.created_at)}{r.reviewed_by_name ? ` · Ditinjau oleh ${r.reviewed_by_name}` : ''}</p>
+      <div className="card lap-head">
+        <div className="row between">
+          <div>
+            <StatusBadge status={r.status} />
+            <h1 style={{ margin: '6px 0 0' }}>Permintaan {r.request_number}</h1>
+            <p className="muted small" style={{ margin: 0 }}>Diajukan {fmtDate(r.created_at)}{r.reviewed_by_name ? ` · Ditinjau oleh ${r.reviewed_by_name}` : ''}</p>
+          </div>
+          {r.status === 'approved' && <LetterButtons href={`/api/laptop/${r.id}/letter`} />}
         </div>
-        {r.status === 'approved' && <LetterButtons href={`/api/laptop/${r.id}/letter`} />}
+        <Steps status={r.status} />
       </div>
-      {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
-      <div className="split">
+      {msg && <div className={`alert ${msg.type}`} role={msg.type === 'error' ? 'alert' : 'status'}>{msg.text}</div>}
+      <div className="split lap-split">
         <div>
           <RequestDetail r={r} meta={meta} showSpec={!open} />
           {!open && r.admin_note && <div className="card"><h2>Catatan</h2><p className="pre" style={{ margin: 0 }}>{r.admin_note}</p></div>}
         </div>
         {open && (
-          <div className="card">
-            <h2>Verifikasi spesifikasi</h2>
+          <div className="card lap-verify">
+            <h2><ClipboardCheck size={18} aria-hidden />Verifikasi spesifikasi</h2>
             {data.signer_ready === false && (
               <div className="alert error" role="alert">Identitas &amp; tanda tangan Kepala Biro IT belum diatur. Superadmin harus melengkapinya di menu Penandatangan Surat sebelum permintaan dapat disetujui.</div>
             )}
-            <div className="field"><label htmlFor="spec_tier">Spesifikasi dari master data</label>
+            <div className="spec-form">
+            <div className="field wide"><label htmlFor="spec_tier">Spesifikasi dari master data</label>
               <select id="spec_tier" value={f.spec_tier} onChange={(e) => pickSpec(e.target.value)}>
                 <option value="">Isi manual / pilih paket...</option>
                 {specs?.filter((s) => s.is_active).map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
               </select>
               <div className="small muted">Semua kolom tetap bisa diubah agar sesuai kebutuhan pemohon.</div></div>
-            <div className="field"><label htmlFor="spec_cpu">Prosesor *</label><input id="spec_cpu" type="text" maxLength={160} value={f.spec_cpu} onChange={set('spec_cpu')} /></div>
-            <div className="grid g2">
+            <div className="field wide"><label htmlFor="spec_cpu">Prosesor *</label><input id="spec_cpu" type="text" maxLength={160} value={f.spec_cpu} onChange={set('spec_cpu')} /></div>
               <div className="field"><label htmlFor="spec_ram">RAM *</label><input id="spec_ram" type="text" maxLength={80} value={f.spec_ram} onChange={set('spec_ram')} /></div>
               <div className="field"><label htmlFor="spec_storage">Penyimpanan *</label><input id="spec_storage" type="text" maxLength={80} value={f.spec_storage} onChange={set('spec_storage')} /></div>
-            </div>
-            <div className="grid g2">
               <div className="field"><label htmlFor="spec_display">Layar *</label><input id="spec_display" type="text" maxLength={120} value={f.spec_display} onChange={set('spec_display')} /></div>
               <div className="field"><label htmlFor="spec_gpu">Grafis</label><input id="spec_gpu" type="text" maxLength={120} value={f.spec_gpu} onChange={set('spec_gpu')} /></div>
+            <div className="field wide"><label htmlFor="spec_os">Sistem operasi *</label><input id="spec_os" type="text" maxLength={120} value={f.spec_os} onChange={set('spec_os')} /></div>
+            <div className="field wide"><label htmlFor="spec_other">Kelengkapan lain</label><textarea id="spec_other" rows={3} maxLength={1000} value={f.spec_other} onChange={set('spec_other')} /></div>
+            <div className="field wide"><label htmlFor="spec_budget">Perkiraan anggaran (Rp)</label><input id="spec_budget" type="text" inputMode="numeric" maxLength={20} value={f.spec_budget} onChange={set('spec_budget')} placeholder="Opsional, contoh 15000000" /></div>
+            <div className="field wide"><label htmlFor="admin_note">Catatan untuk pemohon / alasan penolakan</label><textarea id="admin_note" rows={3} maxLength={1000} value={f.admin_note} onChange={set('admin_note')} /></div>
             </div>
-            <div className="field"><label htmlFor="spec_os">Sistem operasi *</label><input id="spec_os" type="text" maxLength={120} value={f.spec_os} onChange={set('spec_os')} /></div>
-            <div className="field"><label htmlFor="spec_other">Kelengkapan lain</label><textarea id="spec_other" rows={3} maxLength={1000} value={f.spec_other} onChange={set('spec_other')} /></div>
-            <div className="field"><label htmlFor="spec_budget">Perkiraan anggaran (Rp)</label><input id="spec_budget" type="text" inputMode="numeric" maxLength={20} value={f.spec_budget} onChange={set('spec_budget')} placeholder="Opsional, contoh 15000000" /></div>
-            <div className="field"><label htmlFor="admin_note">Catatan untuk pemohon / alasan penolakan</label><textarea id="admin_note" rows={3} maxLength={1000} value={f.admin_note} onChange={set('admin_note')} /></div>
-            <div className="row">
-              <button className="btn ghost" disabled={busy} onClick={() => act('save')}>Simpan spesifikasi</button>
-              <button className="btn" disabled={busy} onClick={() => act('approve')}>Setujui</button>
-              <button className="btn ghost" disabled={busy} onClick={() => act('reject')}>Tolak</button>
+            <div className="lap-actions">
+              <button className="btn ghost" disabled={busy} onClick={() => act('save')}>Simpan</button>
+              <button className="btn ghost danger" disabled={busy} onClick={() => act('reject')}>Tolak</button>
+              <button className="btn" disabled={busy} onClick={() => act('approve')}><CheckCircle2 size={16} aria-hidden />Setujui</button>
             </div>
           </div>
         )}
       </div>
       <form className="card" onSubmit={forward}>
-        <h2>Teruskan lewat email</h2>
+        <h2><Mail size={18} aria-hidden />Teruskan lewat email</h2>
         <p className="small muted">Ringkasan permintaan dan spesifikasi yang tersimpan ikut terkirim. Surat PDF dilampirkan bila sudah disetujui.</p>
         <div className="field"><input type="email" required aria-label="Email tujuan" placeholder="Email tujuan (mis. pimpinan / keuangan)" value={mail.to} onChange={(e) => setMail({ ...mail, to: e.target.value })} /></div>
         <div className="field"><textarea rows={3} maxLength={2000} aria-label="Pesan" placeholder="Pesan pengantar" value={mail.message} onChange={(e) => setMail({ ...mail, message: e.target.value })} /></div>

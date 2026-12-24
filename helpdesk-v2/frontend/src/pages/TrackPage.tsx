@@ -1,7 +1,9 @@
 import { FormEvent, useState } from 'react'
-import { Mail, Search } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Mail, MessageSquare, Paperclip, Search, Star } from 'lucide-react'
 import { apiFetch, fmtDate, PRIORITY_LABELS, STATUS_LABELS, TYPE_LABELS, TicketBundle, uploadByToken } from '../api/client'
 import AttachmentInput from '../components/AttachmentInput'
+
+const PROGRESS = ['Diterima', 'Ditangani', 'Selesai', 'Ditutup']
 
 export default function TrackPage() {
   const [ticketNumber, setTicketNumber] = useState('')
@@ -127,11 +129,13 @@ export default function TrackPage() {
     const t = bundle.ticket
     const canReply = t.status !== 'closed' && t.status !== 'spam'
     const done = t.status === 'resolved' || t.status === 'closed'
+    const stage = t.status === 'closed' ? 3 : t.status === 'resolved' ? 2 : t.status === 'open' ? 0 : 1
     return (
       <div className="split">
         <div>
           {error && <div className="alert error" role="alert">{error}</div>}
           {msg && <div className="alert success" role="status">{msg}</div>}
+          <button className="back plain" onClick={() => setBundle(null)}><ArrowLeft size={16} aria-hidden />Cari tiket lain</button>
           <div className="card">
             <div className="row between">
               <div>
@@ -140,19 +144,22 @@ export default function TrackPage() {
               </div>
               <div className="row">
                 <span className={`badge s-${t.status}`}>{STATUS_LABELS[t.status] || t.status}</span>
-                <span className="badge">{PRIORITY_LABELS[t.priority] || t.priority}</span>
+                <span className={`badge p-${t.priority}`}>{PRIORITY_LABELS[t.priority] || t.priority}</span>
               </div>
             </div>
-            <p style={{ whiteSpace: 'pre-wrap' }}>{t.description}</p>
+            {t.status !== 'spam' && (
+              <ol className="steps" aria-label="Tahap tiket">
+                {PROGRESS.map((label, i) => (
+                  <li key={label} className={i < stage ? 'done' : i === stage ? 'now' : ''} aria-current={i === stage ? 'step' : undefined}><i>{i < stage || stage === 3 ? <CheckCircle2 size={16} aria-hidden /> : i + 1}</i><span>{label}</span></li>
+                ))}
+              </ol>
+            )}
+            <p className="track-desc">{t.description}</p>
             {bundle.attachments.length > 0 && (
-              <div className="small">
-                <b>Lampiran:</b>{' '}
+              <div className="small files-row">
+                <Paperclip size={15} aria-hidden />
                 {bundle.attachments.map((a) => (
-                  <span key={a.id} style={{ marginRight: 10 }}>
-                    <a href={`/api/files/${a.id}?ticket_number=${encodeURIComponent(ticketNumber)}&token=${encodeURIComponent(token)}`}>
-                      {a.original_name}
-                    </a>
-                  </span>
+                  <a key={a.id} href={`/api/files/${a.id}?ticket_number=${encodeURIComponent(ticketNumber)}&token=${encodeURIComponent(token)}`}>{a.original_name}</a>
                 ))}
               </div>
             )}
@@ -165,7 +172,7 @@ export default function TrackPage() {
           )}
 
           <div className="card">
-            <h2>Percakapan</h2>
+            <h2><MessageSquare size={18} aria-hidden />Percakapan</h2>
             {bundle.messages.length === 0 && <p className="muted small">Belum ada balasan.</p>}
             {bundle.messages.map((m) => (
               <div key={m.id} className={`msg ${m.sender_type === 'staff' ? 'staff' : ''}`}>
@@ -205,7 +212,7 @@ export default function TrackPage() {
                 <form onSubmit={handleFeedback}>
                   <div className="row" style={{ marginBottom: 10 }}>
                     {[1, 2, 3, 4, 5].map((n) => (
-                      <label key={n} className="small"><input type="radio" name="rating" checked={rating === n} onChange={() => setRating(n)} /> {n}</label>
+                      <button key={n} type="button" className={`star${n <= rating ? ' on' : ''}`} aria-label={`${n} dari 5`} aria-pressed={rating === n} onClick={() => setRating(n)}><Star size={26} aria-hidden /></button>
                     ))}
                   </div>
                   <div className="field"><input type="text" placeholder="Komentar (opsional)" value={comment} onChange={(e) => setComment(e.target.value)} /></div>
@@ -222,19 +229,20 @@ export default function TrackPage() {
             </div>
           )}
 
-          <button className="btn sm ghost" onClick={() => setBundle(null)}>Cari Tiket Lain</button>
         </div>
 
         <aside className="card">
-          <h3>Detail &amp; Riwayat</h3>
-          <p className="small"><b>Jenis:</b> {TYPE_LABELS[t.ticket_type] ?? t.ticket_type}</p>
-          {bundle.asset && <p className="small"><b>Aset IT:</b> [{bundle.asset.asset_tag}] {bundle.asset.name}</p>}
-          <p className="small"><b>Dibuat:</b> {fmtDate(t.created_at)}</p>
-          <p className="small"><b>Respons pertama:</b> {fmtDate(t.first_response_at)}</p>
-          <p className="small"><b>Target selesai:</b> {fmtDate(t.resolution_due_at)}</p>
-          <hr />
+          <h3>Detail</h3>
+          <dl className="kv">
+            <dt>Jenis</dt><dd>{TYPE_LABELS[t.ticket_type] ?? t.ticket_type}</dd>
+            {bundle.asset && (<><dt>Aset IT</dt><dd>[{bundle.asset.asset_tag}] {bundle.asset.name}</dd></>)}
+            <dt>Dibuat</dt><dd>{fmtDate(t.created_at)}</dd>
+            <dt>Respons pertama</dt><dd>{fmtDate(t.first_response_at)}</dd>
+            <dt>Target selesai</dt><dd>{fmtDate(t.resolution_due_at)}</dd>
+          </dl>
+          <h3 style={{ marginTop: 20 }}>Riwayat</h3>
           {bundle.events.map((ev) => (
-            <div key={ev.id} className="small" style={{ marginBottom: 8 }}>
+            <div key={ev.id} className="tl small">
               <b>{ev.detail || ev.event}</b>
               <div className="muted">{ev.actor_name} · {fmtDate(ev.created_at)}</div>
             </div>

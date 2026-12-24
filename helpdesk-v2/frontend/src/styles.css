@@ -763,3 +763,19 @@ fieldset.grp legend { padding: 0 10px 0 0; font: 700 13px 'Montserrat Variable',
 .login-form { padding: 28px 30px 26px; border-radius: 26px; background: #fff; border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(0, 94, 166, .12); }
 .login-form h1 { margin-top: 8px; }
 @media (max-width: 560px) { .login-form { padding: 22px 18px; } .login-main { padding: 20px 14px; } }
+
+/* Hasil lacak tiket & detail laptop */
+.track-desc { white-space: pre-wrap; margin: 16px 0 8px; line-height: 1.65; }
+.files-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+.files-row svg { color: var(--muted); }
+.star { padding: 2px; border: 0; background: none; cursor: pointer; color: #cbd5e1; line-height: 0; transition: transform .12s, color .12s; }
+.star:hover { transform: scale(1.12); }
+.star.on { color: #f59e0b; }
+.star.on svg { fill: currentColor; }
+.lap-split { grid-template-columns: minmax(0, 1fr) minmax(360px, 460px); }
+.lap-head { padding-bottom: 16px; }
+.lap-verify .spec-form { grid-template-columns: 1fr 1fr; }
+.lap-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--border); }
+.lap-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+.btn.ghost.danger { color: #b91c1c; border-color: #f3c0c0; }
+@media (max-width: 900px) { .lap-split { grid-template-columns: minmax(0, 1fr); } .lap-actions { justify-content: stretch; } .lap-actions .btn { flex: 1; justify-content: center; } }
